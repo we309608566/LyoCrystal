@@ -1,4 +1,5 @@
 name: Phase 1 Simulation Server Build
+run-name: Phase 1 simulator validation
 
 on:
   push:
