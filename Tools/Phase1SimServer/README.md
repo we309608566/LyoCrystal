@@ -49,7 +49,7 @@ This round-trips the original Shared packet serializer/parser for the handshake,
 
 ## Important test configuration
 
-The map index, map file name, and spawn coordinates are placeholders. They must be set to an actual map entry and an in-bounds walkable coordinate from the local client resource set before judging map loading or collision behavior.
+The defaults now target the Bichon main map found in the user's `we309608566/mir2` resource repository: `Map/0.map`, map index `0`, 700×700 cells, spawn `(350,245)`. The inspected file has a 52-byte header followed by 12 bytes per cell, matching the original client's Type 0 reader and the server's Type 0 walkability reader. The client appends `.map` to the `MapInformation.FileName`, so the protocol value is `0`, not `0.map`. Confirm that this same file exists in the Android client resource root before running the visual test.
 
 The first movement implementation only advances coordinates by direction and does not yet consult the server-side MAP walkability grid. It is intended to validate client input, packet exchange, and position correction first. Map collision validation is the next implementation step.
 
