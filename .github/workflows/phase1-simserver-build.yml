@@ -1,0 +1,24 @@
+name: Phase 1 Simulation Server Build
+
+on:
+  push:
+    branches:
+      - phase1/minimal-sim-server
+    paths:
+      - 'Tools/Phase1SimServer/**'
+      - 'Shared/**'
+      - '.github/workflows/phase1-simserver-build.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build simulator
+        run: dotnet build Tools/Phase1SimServer/Phase1SimServer.csproj --configuration Release
