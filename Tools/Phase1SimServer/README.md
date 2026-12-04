@@ -14,7 +14,7 @@ This is an isolated TCP protocol simulator for the LyoCrystal client. It referen
 
 ## Client connection
 
-The client defaults to port `7000`. Its network address is configured through `Mir2Config.ini` when `[Network] UseConfig=true` is set:
+The client defaults to port `7000`. On Android, its runtime configuration file is under the client resource root: `Cache/Mobile/Runtime/Mir2Config.ini` (with the Android resource root set to `/storage/emulated/0/mir2`). Its network address is configured there when `[Network] UseConfig=true` is set:
 
 ```ini
 [Network]
