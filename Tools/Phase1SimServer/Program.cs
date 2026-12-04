@@ -311,7 +311,7 @@ internal static class Program
         listener.Start();
         int port = ((IPEndPoint)listener.LocalEndpoint).Port;
 
-        Task<TcpClient> acceptTask = listener.AcceptTcpClientAsync();
+        var acceptTask = listener.AcceptTcpClientAsync();
         using var client = new TcpClient { NoDelay = true };
         await client.ConnectAsync(IPAddress.Loopback, port);
         TcpClient serverClient = await acceptTask;
