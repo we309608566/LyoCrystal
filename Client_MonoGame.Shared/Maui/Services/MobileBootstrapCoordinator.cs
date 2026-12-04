@@ -13,7 +13,11 @@ public sealed class MobileBootstrapCoordinator
     private Task? _pumpTask;
     private bool _initialized;
 
+#if REAL_ANDROID
+    public string ClientRoot => "/storage/emulated/0/mir2";
+#else
     public string ClientRoot => FileSystem.AppDataDirectory;
+#endif
     public string RuntimeRoot => ClientResourceLayout.RuntimeRoot;
     public string DiagnosticsPath => ClientResourceLayout.PackageDiagnosticsReportPath;
     public string UpdateQueuePath => ClientResourceLayout.PackageUpdateQueuePath;
@@ -31,7 +35,12 @@ public sealed class MobileBootstrapCoordinator
 
             PackageResourceRegistry.Configure(OpenPackageStream);
 
-            Settings.ConfigureClientRoot(FileSystem.AppDataDirectory);
+#if REAL_ANDROID
+            const string clientRoot = "/storage/emulated/0/mir2";
+#else
+            string clientRoot = FileSystem.AppDataDirectory;
+#endif
+            Settings.ConfigureClientRoot(clientRoot);
             Settings.Load();
             ClientResourceLayout.EnsureWritableResourceDirectories();
             ClientResourceLayout.EnsureCoreBootstrapAssetsAvailable();
