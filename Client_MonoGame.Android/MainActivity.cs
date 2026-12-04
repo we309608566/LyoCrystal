@@ -8,7 +8,6 @@ using Android.OS;
 using Android.Provider;
 using Android.Views;
 using Android.Widget;
-using Android.Net;
 using Microsoft.Xna.Framework;
 using MonoShare;
 using MonoShare.Maui.Services;
@@ -48,6 +47,7 @@ public sealed class MainActivity : AndroidGameActivity
     protected override void OnResume()
     {
         base.OnResume();
+        _permissionRequestInProgress = false;
 
         if (!_gameStarted && HasClientResourceAccess())
             StartClient();
@@ -90,7 +90,7 @@ public sealed class MainActivity : AndroidGameActivity
 
             _permissionRequestInProgress = true;
             var intent = new Intent(Settings.ActionManageAppAllFilesAccessPermission);
-            intent.SetData(Uri.Parse("package:" + PackageName));
+            intent.SetData(Android.Net.Uri.Parse("package:" + PackageName));
 
             try
             {
