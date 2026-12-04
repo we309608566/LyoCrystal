@@ -1,0 +1,30 @@
+# Phase 1 Minimal Simulation Server
+
+This is an isolated TCP protocol simulator for the LyoCrystal client. It references the repository's existing `Shared` project and uses the original packet classes and serialization rather than redefining packet layouts.
+
+## Current scope
+
+- Sends `Connected` after accepting a client.
+- Accepts `ClientVersion` and replies with `ClientVersion(Result=1)`.
+- Accepts any test login and returns one predefined `SelectInfo`.
+- Accepts selection of that character and sends `StartGame(Result=4)`, `MapInformation`, `UserInformation`, and `TimeOfDay`.
+- Echoes keep-alive packets.
+- Handles turn, walk, and run requests and returns authoritative `UserLocation`.
+- Logs packet IDs, packet types, stages, and movement coordinates.
+
+## Build
+
+From the repository root:
+
+```bash
+dotnet build Tools/Phase1SimServer/Phase1SimServer.csproj -c Release
+dotnet run --project Tools/Phase1SimServer/Phase1SimServer.csproj -- --port 7000 --map-index 0 --map-file 0 --map-title "测试地图" --x 330 --y 270
+```
+
+## Important test configuration
+
+The map index, map file name, and spawn coordinates are placeholders. They must be set to an actual map entry and an in-bounds walkable coordinate from the local client resource set before judging map loading or collision behavior.
+
+The first movement implementation only advances coordinates by direction and does not yet consult the server-side MAP walkability grid. It is intended to validate client input, packet exchange, and position correction first. Map collision validation is the next implementation step.
+
+The simulator deliberately does not modify the Android client, its resource loading, map rendering, character rendering, animation, or joystick code.
