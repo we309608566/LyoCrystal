@@ -13,7 +13,7 @@ internal static class Program
     {
         if (Environment.GetCommandLineArgs().Skip(1).Contains("--self-test"))
         {
-            RunProtocolSelfTest();
+            await RunProtocolSelfTestAsync();
             return;
         }
 
@@ -234,7 +234,7 @@ internal static class Program
         }
     }
 
-    private static void RunProtocolSelfTest()
+    private static void RunPacketRoundTripSelfTest()
     {
         AssertRoundTrip(new C.ClientVersion { VersionHash = Array.Empty<byte>() }, true);
         AssertRoundTrip(new C.Login { AccountID = "test", Password = "test" }, true);
@@ -297,6 +297,113 @@ internal static class Program
         AssertRoundTrip(new S.TimeOfDay { Lights = LightSetting.Normal }, false);
 
         Log("协议序列化自检通过：客户端请求包 7 种，服务端响应包 8 种。");
+    }
+
+    private static async Task RunProtocolSelfTestAsync()
+    {
+        RunPacketRoundTripSelfTest();
+        await RunTcpLoopbackSelfTestAsync();
+    }
+
+    private static async Task RunTcpLoopbackSelfTestAsync()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+        Task<TcpClient> acceptTask = listener.AcceptTcpClientAsync();
+        using var client = new TcpClient { NoDelay = true };
+        await client.ConnectAsync(IPAddress.Loopback, port);
+        TcpClient serverClient = await acceptTask;
+        Task serverTask = HandleClientAsync(serverClient);
+
+        try
+        {
+            using NetworkStream stream = client.GetStream();
+            AssertPacket<S.Connected>(await ReadServerPacketAsync(stream));
+
+            await SendClientPacketAsync(stream, new C.ClientVersion { VersionHash = Array.Empty<byte>() });
+            AssertPacket<S.ClientVersion>(await ReadServerPacketAsync(stream));
+
+            await SendClientPacketAsync(stream, new C.Login { AccountID = "phase1", Password = "test" });
+            AssertPacket<S.LoginSuccess>(await ReadServerPacketAsync(stream));
+
+            await SendClientPacketAsync(stream, new C.StartGame { CharacterIndex = Options.CharacterIndex });
+            AssertPacket<S.StartGame>(await ReadServerPacketAsync(stream));
+            AssertPacket<S.MapInformation>(await ReadServerPacketAsync(stream));
+            AssertPacket<S.UserInformation>(await ReadServerPacketAsync(stream));
+            AssertPacket<S.TimeOfDay>(await ReadServerPacketAsync(stream));
+
+            await SendClientPacketAsync(stream, new C.Turn { Direction = MirDirection.Down });
+            AssertPacket<S.UserLocation>(await ReadServerPacketAsync(stream));
+
+            await SendClientPacketAsync(stream, new C.Walk { Direction = MirDirection.Right });
+            var walked = AssertPacket<S.UserLocation>(await ReadServerPacketAsync(stream));
+            if (walked.Location != new Point(Options.StartX + 1, Options.StartY))
+                throw new InvalidOperationException($"WALK 坐标错误：{walked.Location}");
+
+            await SendClientPacketAsync(stream, new C.Run { Direction = MirDirection.Right });
+            var ran = AssertPacket<S.UserLocation>(await ReadServerPacketAsync(stream));
+            if (ran.Location != new Point(Options.StartX + 3, Options.StartY))
+                throw new InvalidOperationException($"RUN 坐标错误：{ran.Location}");
+
+            await SendClientPacketAsync(stream, new C.LogOut());
+            AssertPacket<S.LogOutSuccess>(await ReadServerPacketAsync(stream));
+            Log("TCP 闭环自检通过：Connected → Version → Login → Select → StartGame → Map/User → Turn/Walk/Run → Logout。");
+        }
+        finally
+        {
+            client.Close();
+            listener.Stop();
+            try { await serverTask; } catch { }
+        }
+    }
+
+    private static async Task SendClientPacketAsync(NetworkStream stream, Packet packet)
+    {
+        Packet.IsServer = true;
+        byte[] bytes = packet.GetPacketBytes().ToArray();
+        await stream.WriteAsync(bytes);
+    }
+
+    private static async Task<Packet> ReadServerPacketAsync(NetworkStream stream)
+    {
+        byte[] header = await ReadExactAsync(stream, 2);
+        int length = BitConverter.ToUInt16(header, 0);
+        if (length < 4)
+            throw new InvalidDataException($"无效服务端包长度：{length}");
+
+        byte[] frame = new byte[length];
+        Buffer.BlockCopy(header, 0, frame, 0, 2);
+        byte[] body = await ReadExactAsync(stream, length - 2);
+        Buffer.BlockCopy(body, 0, frame, 2, body.Length);
+
+        Packet.IsServer = false;
+        Packet packet = Packet.ReceivePacket(frame, out byte[] extra);
+        if (packet == null || extra.Length != 0)
+            throw new InvalidDataException("TCP 闭环自检无法解析服务端数据包。");
+        return packet;
+    }
+
+    private static async Task<byte[]> ReadExactAsync(NetworkStream stream, int length)
+    {
+        byte[] result = new byte[length];
+        int offset = 0;
+        while (offset < length)
+        {
+            int count = await stream.ReadAsync(result.AsMemory(offset, length - offset));
+            if (count == 0)
+                throw new EndOfStreamException("TCP 闭环自检时连接提前关闭。");
+            offset += count;
+        }
+        return result;
+    }
+
+    private static T AssertPacket<T>(Packet packet) where T : Packet
+    {
+        if (packet is not T typed)
+            throw new InvalidOperationException($"预期收到 {typeof(T).Name}，实际收到 {packet?.GetType().Name ?? "null"}。");
+        return typed;
     }
 
     private static void AssertRoundTrip(Packet packet, bool parsingClientPacket)
