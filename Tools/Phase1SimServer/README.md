@@ -49,7 +49,7 @@ This round-trips the original Shared packet serializer/parser for the handshake,
 
 ## Important test configuration
 
-The defaults now target the Bichon main map found in the user's `we309608566/mir2` resource repository: `Map/0.map`, map index `0`, 700×700 cells, spawn `(350,245)`. The inspected file has a 52-byte header followed by 12 bytes per cell, matching the original client's Type 0 reader and the server's Type 0 walkability reader. The client appends `.map` to the `MapInformation.FileName`, so the protocol value is `0`, not `0.map`. Confirm that this same file exists in the Android client resource root before running the visual test.
+The defaults target the Bichon main map found in the user's `we309608566/mir2` resource repository: `Map/0.map`, map index `0`, 700×700 cells, spawn `(350,245)`. The inspected file has a 52-byte header followed by 12 bytes per cell and is classified as Type 0. The client appends `.map` to `MapInformation.FileName`, so the protocol value is `0`, not `0.map`. Important parser note: the client Type 0 reader interprets the door index at cell offset +6, while the server Type 0 walkability reader currently checks offset +8. The total record size agrees, but door semantics do not; server-side door/collision handling must be reconciled before we rely on it. The current simulator deliberately does not use that server parser. Confirm that the same `Map/0.map` exists in the Android client resource root before the visual test.
 
 The first movement implementation only advances coordinates by direction and does not yet consult the server-side MAP walkability grid. It is intended to validate client input, packet exchange, and position correction first. Map collision validation is the next implementation step.
 
