@@ -234,6 +234,79 @@ internal static class Program
         }
     }
 
+    private static void RunProtocolSelfTest()
+    {
+        AssertRoundTrip(new C.ClientVersion { VersionHash = Array.Empty<byte>() }, true);
+        AssertRoundTrip(new C.Login { AccountID = "test", Password = "test" }, true);
+        AssertRoundTrip(new C.StartGame { CharacterIndex = 1 }, true);
+        AssertRoundTrip(new C.Turn { Direction = MirDirection.Down }, true);
+        AssertRoundTrip(new C.Walk { Direction = MirDirection.DownRight }, true);
+        AssertRoundTrip(new C.Run { Direction = MirDirection.Right }, true);
+        AssertRoundTrip(new C.KeepAlive { Time = 123456789 }, true);
+
+        AssertRoundTrip(new S.Connected(), false);
+        AssertRoundTrip(new S.ClientVersion { Result = 1 }, false);
+        AssertRoundTrip(new S.LoginSuccess
+        {
+            Characters = new List<SelectInfo>
+            {
+                new()
+                {
+                    Index = 1,
+                    Name = "测试战士",
+                    Level = 1,
+                    Class = MirClass.Warrior,
+                    Gender = MirGender.Male,
+                    LastAccess = DateTime.Now
+                }
+            }
+        }, false);
+        AssertRoundTrip(new S.StartGame { Result = 4, Resolution = 800 }, false);
+        AssertRoundTrip(new S.MapInformation
+        {
+            MapIndex = Options.MapIndex,
+            FileName = Options.MapFile,
+            Title = Options.MapTitle,
+            Lights = LightSetting.Normal,
+            WeatherParticles = WeatherSetting.无效果
+        }, false);
+        AssertRoundTrip(new S.UserInformation
+        {
+            ObjectID = Options.ObjectId,
+            RealId = Options.ObjectId,
+            Name = Options.CharacterName,
+            NameColour = Color.White,
+            Class = Options.Class,
+            Gender = Options.Gender,
+            Level = Options.Level,
+            Location = new Point(Options.StartX, Options.StartY),
+            Direction = MirDirection.Down,
+            HP = Options.HP,
+            MP = Options.MP,
+            MaxExperience = 100,
+            ExpandedStorageExpiryTime = DateTime.MinValue
+        }, false);
+        AssertRoundTrip(new S.UserLocation
+        {
+            Location = new Point(Options.StartX + 1, Options.StartY),
+            Direction = MirDirection.Right
+        }, false);
+        AssertRoundTrip(new S.TimeOfDay { Lights = LightSetting.Normal }, false);
+
+        Log("协议序列化自检通过：客户端请求包 7 种，服务端响应包 8 种。");
+    }
+
+    private static void AssertRoundTrip(Packet packet, bool parsingClientPacket)
+    {
+        Packet.IsServer = parsingClientPacket;
+        byte[] bytes = packet.GetPacketBytes().ToArray();
+        Packet parsed = Packet.ReceivePacket(bytes, out byte[] extra);
+        if (parsed == null || parsed.GetType() != packet.GetType() || extra.Length != 0)
+            throw new InvalidOperationException($"协议自检失败：{packet.GetType().Name}");
+
+        Log($"协议自检 OK：ID={packet.Index}, Type={packet.GetType().Name}, Bytes={bytes.Length}");
+    }
+
     private static Point Step(Point from, MirDirection direction, int distance)
     {
         int dx = 0, dy = 0;
