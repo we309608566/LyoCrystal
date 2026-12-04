@@ -9,6 +9,13 @@ on:
       - 'Tools/Phase1SimServer/**'
       - 'Shared/**'
       - '.github/workflows/phase1-simserver-build.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'Tools/Phase1SimServer/**'
+      - 'Shared/**'
+      - '.github/workflows/phase1-simserver-build.yml'
   workflow_dispatch:
 
 jobs:
