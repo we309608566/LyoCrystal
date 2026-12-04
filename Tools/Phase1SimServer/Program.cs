@@ -150,9 +150,9 @@ internal static class Program
                                     Experience = 0,
                                     MaxExperience = 100,
                                     HasHero = false,
-                                    Inventory = null,
-                                    Equipment = null,
-                                    QuestInventory = null,
+                                    Inventory = new UserItem[46],
+                                    Equipment = new UserItem[14],
+                                    QuestInventory = new UserItem[40],
                                     Gold = 0,
                                     Credit = 0,
                                     HasExpandedStorage = false,
@@ -284,6 +284,9 @@ internal static class Program
             HP = Options.HP,
             MP = Options.MP,
             MaxExperience = 100,
+            Inventory = new UserItem[46],
+            Equipment = new UserItem[14],
+            QuestInventory = new UserItem[40],
             ExpandedStorageExpiryTime = DateTime.MinValue
         }, false);
         AssertRoundTrip(new S.UserLocation
