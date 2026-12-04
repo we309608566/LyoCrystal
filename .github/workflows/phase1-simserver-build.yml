@@ -1,0 +1,42 @@
+name: Phase 1 Simulation Server Build
+run-name: Phase 1 simulator validation
+
+on:
+  push:
+    branches:
+      - phase1/minimal-sim-server
+    paths:
+      - 'Tools/Phase1SimServer/**'
+      - 'Shared/**'
+      - '.github/workflows/phase1-simserver-build.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'Tools/Phase1SimServer/**'
+      - 'Shared/**'
+      - '.github/workflows/phase1-simserver-build.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build simulator
+        run: dotnet build Tools/Phase1SimServer/Phase1SimServer.csproj --configuration Release
+      - name: Run packet serialization self-test
+        run: dotnet run --project Tools/Phase1SimServer/Phase1SimServer.csproj --configuration Release --no-build -- --self-test
+      - name: Publish Windows simulator
+        run: dotnet publish Tools/Phase1SimServer/Phase1SimServer.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o "${{ runner.temp }}/Phase1SimServer-win-x64"
+      - name: Upload Windows simulator
+        uses: actions/upload-artifact@v4
+        with:
+          name: Phase1SimServer-win-x64
+          path: ${{ runner.temp }}/Phase1SimServer-win-x64/
+          if-no-files-found: error
