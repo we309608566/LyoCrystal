@@ -7,7 +7,7 @@ using S = ServerPackets;
 
 internal static class Program
 {
-    private static readonly ServerOptions Options = ServerOptions.Parse(args);
+    private static readonly ServerOptions Options = ServerOptions.Parse(Environment.GetCommandLineArgs().Skip(1).ToArray());
 
     private static async Task Main()
     {
@@ -123,7 +123,7 @@ internal static class Program
                                     Title = Options.MapTitle,
                                     MiniMap = Options.MiniMap,
                                     BigMap = Options.BigMap,
-                                    Lights = LightSetting.None,
+                                    Lights = LightSetting.Normal,
                                     MapDarkLight = 0,
                                     WeatherParticles = WeatherSetting.无效果
                                 });
