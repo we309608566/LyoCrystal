@@ -154,7 +154,7 @@ internal static class Program
                                     AllowObserve = false,
                                     Observer = false
                                 });
-                                await SendAsync(stream, new S.TimeOfDay { Lights = LightSetting.None });
+                                await SendAsync(stream, new S.TimeOfDay { Lights = LightSetting.Normal });
                                 Log($"[{remote}] 测试角色已进入游戏：{Options.CharacterName} @ {location}。");
                                 break;
 
