@@ -37,7 +37,6 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '11.0.100-preview.2.26159.112'
-          include-prerelease: true
 
       - name: Show build environment
         shell: pwsh
@@ -67,7 +66,10 @@ jobs:
           foreach ($apk in $apks) { Copy-Item $apk.FullName -Destination (Join-Path artifacts $apk.Name) -Force }
           if (Test-Path android-build.binlog) { Copy-Item android-build.binlog artifacts\android-build.binlog -Force }
           Get-ChildItem artifacts -ErrorAction SilentlyContinue | Select-Object Name,Length | Format-Table -AutoSize
-          if ($env:GITHUB_JOB -and $apks.Count -eq 0) { Write-Host 'No APK found; inspect publish step logs.' }
+          if ($apks.Count -eq 0) { throw 'No APK was produced by dotnet publish.' }
+          foreach ($apk in $apks) {
+            if ($apk.Length -le 0) { throw "APK is empty: $($apk.FullName)" }
+          }
 
       - name: Upload APK and build diagnostics
         if: always()
