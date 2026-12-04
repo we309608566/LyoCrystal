@@ -3,7 +3,7 @@
 
   <PropertyGroup>
     <TargetFramework>net11.0-android</TargetFramework>
-    <SupportedOSPlatformVersion>21.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
     <OutputType>Exe</OutputType>
     <RootNamespace>Client_MonoGame.Android</RootNamespace>
     <Nullable>enable</Nullable>
@@ -24,10 +24,6 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
-    <UseMonoRuntime>true</UseMonoRuntime>
-    <RunAOTCompilation>true</RunAOTCompilation>
-    <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
-    <AndroidAotMode>Normal</AndroidAotMode>
     <PublishTrimmed>true</PublishTrimmed>
     <TrimMode>partial</TrimMode>
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
