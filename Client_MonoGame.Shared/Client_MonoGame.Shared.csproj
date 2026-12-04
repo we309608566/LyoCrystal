@@ -122,21 +122,21 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' != 'net8.0' and '$(MobileBootstrapAssetMode)' != 'Full'">
-    <MauiAsset Include="BootstrapAssets\bootstrap-assets.txt" LogicalName="BootstrapAssets/bootstrap-assets.txt" />
-    <MauiAsset Include="BootstrapAssets\bootstrap-package-index.json" LogicalName="BootstrapAssets/bootstrap-package-index.json" />
-    <MauiAsset Include="BootstrapAssets\bootstrap-packages.json" LogicalName="BootstrapAssets/bootstrap-packages.json" />
-    <MauiAsset Include="BootstrapAssets\bootstrap-package-manifests\**\*.json" LogicalName="BootstrapAssets/bootstrap-package-manifests/%(RecursiveDir)%(Filename)%(Extension)" />
+    <MauiAsset Include="BootstrapAssets\bootstrap-assets.txt" LogicalName="BootstrapAssets/bootstrap-assets.txt" Condition="Exists('BootstrapAssets\bootstrap-assets.txt')" />
+    <MauiAsset Include="BootstrapAssets\bootstrap-package-index.json" LogicalName="BootstrapAssets/bootstrap-package-index.json" Condition="Exists('BootstrapAssets\bootstrap-package-index.json')" />
+    <MauiAsset Include="BootstrapAssets\bootstrap-packages.json" LogicalName="BootstrapAssets/bootstrap-packages.json" Condition="Exists('BootstrapAssets\bootstrap-packages.json')" />
+    <MauiAsset Include="BootstrapAssets\bootstrap-package-manifests\**\*.json" LogicalName="BootstrapAssets/bootstrap-package-manifests/%(RecursiveDir)%(Filename)%(Extension)" Condition="Exists('BootstrapAssets\bootstrap-package-manifests\**\*.json')" />
 
-    <MauiAsset Include="BootstrapAssets\Language.ini" LogicalName="BootstrapAssets/Language.ini" />
-    <MauiAsset Include="BootstrapAssets\Mir2Config.ini" LogicalName="BootstrapAssets/Mir2Config.ini" />
+    <MauiAsset Include="BootstrapAssets\Language.ini" LogicalName="BootstrapAssets/Language.ini" Condition="Exists('BootstrapAssets\Language.ini')" />
+    <MauiAsset Include="BootstrapAssets\Mir2Config.ini" LogicalName="BootstrapAssets/Mir2Config.ini" Condition="Exists('BootstrapAssets\Mir2Config.ini')" />
 
-    <MauiAsset Include="BootstrapAssets\Data\ChrSel.Lib" LogicalName="BootstrapAssets/Data/ChrSel.Lib" />
-    <MauiAsset Include="BootstrapAssets\Data\Prguse.Lib" LogicalName="BootstrapAssets/Data/Prguse.Lib" />
-    <MauiAsset Include="BootstrapAssets\Data\Title.Lib" LogicalName="BootstrapAssets/Data/Title.Lib" />
+    <MauiAsset Include="BootstrapAssets\Data\ChrSel.Lib" LogicalName="BootstrapAssets/Data/ChrSel.Lib" Condition="Exists('BootstrapAssets\Data\ChrSel.Lib')" />
+    <MauiAsset Include="BootstrapAssets\Data\Prguse.Lib" LogicalName="BootstrapAssets/Data/Prguse.Lib" Condition="Exists('BootstrapAssets\Data\Prguse.Lib')" />
+    <MauiAsset Include="BootstrapAssets\Data\Title.Lib" LogicalName="BootstrapAssets/Data/Title.Lib" Condition="Exists('BootstrapAssets\Data\Title.Lib')" />
 
-    <MauiAsset Include="BootstrapAssets\Sound\100.wav" LogicalName="BootstrapAssets/Sound/100.wav" />
-    <MauiAsset Include="BootstrapAssets\Sound\Log-in-long2.wav" LogicalName="BootstrapAssets/Sound/Log-in-long2.wav" />
-    <MauiAsset Include="BootstrapAssets\Sound\sellect-loop2.wav" LogicalName="BootstrapAssets/Sound/sellect-loop2.wav" />
-    <MauiAsset Include="BootstrapAssets\Sound\SoundList.lst" LogicalName="BootstrapAssets/Sound/SoundList.lst" />
+    <MauiAsset Include="BootstrapAssets\Sound\100.wav" LogicalName="BootstrapAssets/Sound/100.wav" Condition="Exists('BootstrapAssets\Sound\100.wav')" />
+    <MauiAsset Include="BootstrapAssets\Sound\Log-in-long2.wav" LogicalName="BootstrapAssets/Sound/Log-in-long2.wav" Condition="Exists('BootstrapAssets\Sound\Log-in-long2.wav')" />
+    <MauiAsset Include="BootstrapAssets\Sound\sellect-loop2.wav" LogicalName="BootstrapAssets/Sound/sellect-loop2.wav" Condition="Exists('BootstrapAssets\Sound\sellect-loop2.wav')" />
+    <MauiAsset Include="BootstrapAssets\Sound\SoundList.lst" LogicalName="BootstrapAssets/Sound/SoundList.lst" Condition="Exists('BootstrapAssets\Sound\SoundList.lst')" />
   </ItemGroup>
 </Project>
