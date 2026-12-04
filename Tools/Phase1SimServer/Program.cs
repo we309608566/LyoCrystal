@@ -11,6 +11,12 @@ internal static class Program
 
     private static async Task Main()
     {
+        if (Environment.GetCommandLineArgs().Skip(1).Contains("--self-test"))
+        {
+            RunProtocolSelfTest();
+            return;
+        }
+
         Packet.IsServer = true;
         var listener = new TcpListener(IPAddress.Any, Options.Port);
         listener.Start();
