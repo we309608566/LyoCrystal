@@ -12,6 +12,24 @@ This is an isolated TCP protocol simulator for the LyoCrystal client. It referen
 - Handles turn, walk, and run requests and returns authoritative `UserLocation`.
 - Logs packet IDs, packet types, stages, and movement coordinates.
 
+## Client connection
+
+The client defaults to port `7000`. Its network address is configured through `Mir2Config.ini` when `[Network] UseConfig=true` is set:
+
+```ini
+[Network]
+UseConfig=true
+IPAddress=192.168.1.20
+Port=7000
+```
+
+Replace the example address with the computer running this simulator:
+- Android emulator on the same host computer: use `10.0.2.2`.
+- Physical Android phone: use the host computer's LAN address; both devices must be reachable on the same network.
+- Windows client on the same computer: use `127.0.0.1`.
+
+The simulator listens on all interfaces. Allow TCP port 7000 through the host firewall if connecting from another device.
+
 ## Build
 
 From the repository root:
@@ -20,6 +38,14 @@ From the repository root:
 dotnet build Tools/Phase1SimServer/Phase1SimServer.csproj -c Release
 dotnet run --project Tools/Phase1SimServer/Phase1SimServer.csproj -- --port 7000 --map-index 0 --map-file 0 --map-title "测试地图" --x 330 --y 270
 ```
+
+## Protocol self-test
+
+```bash
+dotnet run --project Tools/Phase1SimServer/Phase1SimServer.csproj -- --self-test
+```
+
+This round-trips the original Shared packet serializer/parser for the handshake, login, character selection, game start, map information, user information, movement, and keep-alive packets.
 
 ## Important test configuration
 
