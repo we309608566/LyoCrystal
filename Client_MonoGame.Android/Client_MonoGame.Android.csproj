@@ -3,7 +3,7 @@
 
   <PropertyGroup>
     <TargetFramework>net11.0-android</TargetFramework>
-    <SupportedOSPlatformVersion>21.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
     <OutputType>Exe</OutputType>
     <RootNamespace>Client_MonoGame.Android</RootNamespace>
     <Nullable>enable</Nullable>
