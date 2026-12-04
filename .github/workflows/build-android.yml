@@ -1,0 +1,79 @@
+name: Build LyoCrystal Android APK
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'Client_MonoGame.Android/**'
+      - 'Client_MonoGame.Shared/**'
+      - 'Client_MonoGame.Mobile.props'
+      - 'Client_MonoGame.Mobile.BootstrapShell.targets'
+      - 'global.json'
+      - '.github/workflows/build-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lyocrystal-android-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-android:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up .NET 11 Preview
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.100-preview.2.26159.112'
+          include-prerelease: true
+
+      - name: Show build environment
+        shell: pwsh
+        run: |
+          dotnet --info
+          java -version
+          git rev-parse HEAD
+
+      - name: Install MAUI Android workload
+        shell: pwsh
+        run: dotnet workload install maui-android
+
+      - name: Restore Android project
+        shell: pwsh
+        run: dotnet restore .\Client_MonoGame.Android\Client_MonoGame.Android.csproj -r android-arm64
+
+      - name: Publish Android APK
+        shell: pwsh
+        run: dotnet publish .\Client_MonoGame.Android\Client_MonoGame.Android.csproj -f net11.0-android -c Release -r android-arm64 --no-restore -p:AndroidPackageFormat=apk -p:MobileBootstrapAssetMode=Micro -p:ArchiveOnBuild=false -bl:android-build.binlog
+
+      - name: Collect APK and diagnostics
+        if: always()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+          $apks = @(Get-ChildItem -Path Client_MonoGame.Android\bin -Filter *.apk -Recurse -ErrorAction SilentlyContinue)
+          foreach ($apk in $apks) { Copy-Item $apk.FullName -Destination (Join-Path artifacts $apk.Name) -Force }
+          if (Test-Path android-build.binlog) { Copy-Item android-build.binlog artifacts\android-build.binlog -Force }
+          Get-ChildItem artifacts -ErrorAction SilentlyContinue | Select-Object Name,Length | Format-Table -AutoSize
+          if ($env:GITHUB_JOB -and $apks.Count -eq 0) { Write-Host 'No APK found; inspect publish step logs.' }
+
+      - name: Upload APK and build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LyoCrystal-Android-${{ github.run_number }}
+          path: artifacts/*
+          if-no-files-found: warn
+          retention-days: 14
