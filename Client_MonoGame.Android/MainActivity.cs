@@ -5,6 +5,7 @@ using Android.Net;
 using Android.OS;
 using Android.Views;
 using Microsoft.Xna.Framework;
+using MonoShare;
 using MonoShare.Maui.Services;
 using AView = Android.Views.View;
 
@@ -43,7 +44,7 @@ public sealed class MainActivity : AndroidGameActivity
 
     private bool HasLocalResourceAccess()
     {
-        if (Build.VERSION.SdkInt < BuildVersionCodes.R || Environment.IsExternalStorageManager)
+        if (Build.VERSION.SdkInt < BuildVersionCodes.R || Android.OS.Environment.IsExternalStorageManager)
             return true;
 
         try
