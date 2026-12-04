@@ -353,11 +353,11 @@ internal static class Program
         public int MP = 50;
         public int MapIndex = 0;
         public string MapFile = "0";
-        public string MapTitle = "第一阶段测试地图";
+        public string MapTitle = "比奇主城";
         public ushort MiniMap = 0;
         public ushort BigMap = 0;
-        public int StartX = 330;
-        public int StartY = 270;
+        public int StartX = 350;
+        public int StartY = 245;
 
         public static ServerOptions Parse(string[] arguments)
         {
