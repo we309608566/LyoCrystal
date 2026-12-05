@@ -63,6 +63,7 @@ jobs:
           dotnet publish Client_MonoGame.Android/Client_MonoGame.Android.csproj
           --configuration Release
           --framework net11.0-android
+          --property:TargetFrameworks=net11.0-android
           --runtime android-arm64
           --property:AndroidPackageFormat=apk
           --property:EmbedAssembliesIntoApk=true
