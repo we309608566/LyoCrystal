@@ -50,6 +50,13 @@ internal static class PackageResourceRegistry
 
         string[] candidates = ExpandCandidates(normalizedPath);
 
+        // Original phone resources must win over APK shell copies and downloaded packages.
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            if (ClientResourceLayout.TryOpenLocalResourceStream(candidates[i], out stream) && stream != null)
+                return true;
+        }
+
         Func<string, Stream?>? opener;
         lock (Gate)
         {
