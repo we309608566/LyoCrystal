@@ -529,11 +529,10 @@ namespace MonoShare
 
             if (MirScene.ActiveScene == null)
             {
-#if ANDROID || IOS
-                MirScene.ActiveScene = new PreLoginUpdateScene();
-#else
+                // Local-first mobile startup: never gate the original client login UI
+                // on the optional remote micro-client package index. The login scene's
+                // game-server connection is asynchronous and must not block rendering.
                 MirScene.ActiveScene = new LoginScene();
-#endif
             }
 
             Settings.StartBootstrapWarmup();
