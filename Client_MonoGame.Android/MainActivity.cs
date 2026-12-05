@@ -80,13 +80,16 @@ public sealed class MainActivity : AndroidGameActivity
         {
             try
             {
-                _startupStatus ??= new TextView(this)
+                if (_startupStatus == null)
                 {
-                    Gravity = GravityFlags.Center,
-                    TextSize = 18,
-                    SetTextColor = Color.White,
-                    SetBackgroundColor = Color.Black,
-                };
+                    _startupStatus = new TextView(this)
+                    {
+                        Gravity = GravityFlags.Center,
+                        TextSize = 18,
+                    };
+                    _startupStatus.SetTextColor(Color.White);
+                    _startupStatus.SetBackgroundColor(Color.Black);
+                }
                 _startupStatus.Text = message;
                 SetContentView(_startupStatus);
             }
