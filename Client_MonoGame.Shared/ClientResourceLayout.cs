@@ -864,29 +864,24 @@ namespace MonoShare
                     ? relativePath.Substring("BootstrapAssets/".Length)
                     : relativePath;
 
-                var candidates = new List<string>();
+                var candidates = new List<(string Path, string Root)>();
                 if (isBootstrapPath)
                 {
                     if (!string.IsNullOrWhiteSpace(_localBootstrapAssetRoot))
-                        candidates.Add(Path.Combine(_localBootstrapAssetRoot, bootstrapRelative.Replace('/', Path.DirectorySeparatorChar)));
+                        candidates.Add((Path.Combine(_localBootstrapAssetRoot, bootstrapRelative.Replace('/', Path.DirectorySeparatorChar)), _localBootstrapAssetRoot));
                     if (!string.IsNullOrWhiteSpace(_localResourceRoot))
-                        candidates.Add(Path.Combine(_localResourceRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)));
+                        candidates.Add((Path.Combine(_localResourceRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)), _localResourceRoot));
                 }
-                else
+                else if (!string.IsNullOrWhiteSpace(_localResourceRoot))
                 {
-                    if (!string.IsNullOrWhiteSpace(_localResourceRoot))
-                        candidates.Add(Path.Combine(_localResourceRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)));
+                    candidates.Add((Path.Combine(_localResourceRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)), _localResourceRoot));
                 }
 
-                foreach (string candidatePath in candidates)
+                foreach (var item in candidates)
                 {
-                    string candidate = Path.GetFullPath(candidatePath);
-                    string root = isBootstrapPath && candidate.StartsWith(
-                        EnsureTrailingSeparator(Path.GetFullPath(_localBootstrapAssetRoot)),
-                        StringComparison.OrdinalIgnoreCase)
-                        ? Path.GetFullPath(_localBootstrapAssetRoot)
-                        : Path.GetFullPath(_localResourceRoot);
+                    string root = Path.GetFullPath(item.Root);
                     string rootPrefix = EnsureTrailingSeparator(root);
+                    string candidate = Path.GetFullPath(item.Path);
                     if (!candidate.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
                         continue;
                     if (File.Exists(candidate) || Directory.Exists(candidate))
