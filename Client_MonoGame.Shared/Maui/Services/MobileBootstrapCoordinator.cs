@@ -14,14 +14,6 @@ public sealed class MobileBootstrapCoordinator
     private bool _initialized;
 
     public string ClientRoot => FileSystem.AppDataDirectory;
-
-#if REAL_ANDROID
-    public string LocalResourceRoot => "/storage/emulated/0/mir2";
-    public string LocalBootstrapAssetRoot => "/storage/emulated/0/BootstrapAssets";
-#else
-    public string LocalResourceRoot => string.Empty;
-    public string LocalBootstrapAssetRoot => string.Empty;
-#endif
     public string RuntimeRoot => ClientResourceLayout.RuntimeRoot;
     public string DiagnosticsPath => ClientResourceLayout.PackageDiagnosticsReportPath;
     public string UpdateQueuePath => ClientResourceLayout.PackageUpdateQueuePath;
@@ -39,8 +31,7 @@ public sealed class MobileBootstrapCoordinator
 
             PackageResourceRegistry.Configure(OpenPackageStream);
 
-            Settings.ConfigureClientRoot(ClientRoot);
-            ClientResourceLayout.ConfigureLocalResourceRoots(LocalResourceRoot, LocalBootstrapAssetRoot);
+            Settings.ConfigureClientRoot(FileSystem.AppDataDirectory);
             Settings.Load();
             ClientResourceLayout.EnsureWritableResourceDirectories();
             ClientResourceLayout.EnsureCoreBootstrapAssetsAvailable();
