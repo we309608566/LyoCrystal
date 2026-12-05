@@ -58,6 +58,21 @@ jobs:
       - name: Install MAUI Android workload
         run: dotnet workload install maui-android
 
+      - name: Configure Wine for MonoGame shader compilation
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wine64 winetricks xvfb
+          echo "WINEARCH=win64" >> "$GITHUB_ENV"
+          echo "WINEPREFIX=$HOME/.wine-mgfxc" >> "$GITHUB_ENV"
+          echo "MGFXC_WINE_PATH=$HOME/.wine-mgfxc" >> "$GITHUB_ENV"
+          echo "WINEDEBUG=-all" >> "$GITHUB_ENV"
+          export WINEARCH=win64
+          export WINEPREFIX="$HOME/.wine-mgfxc"
+          export WINEDEBUG=-all
+          xvfb-run -a wineboot --init
+          xvfb-run -a winetricks -q d3dcompiler_47 dotnet6
+
       - name: Restore and publish ARM64 APK
         run: >
           dotnet publish Client_MonoGame.Android/Client_MonoGame.Android.csproj
