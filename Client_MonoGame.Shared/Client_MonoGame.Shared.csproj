@@ -32,6 +32,7 @@
     <Compile Include="BootstrapPackageUpdateService.cs" />
     <Compile Include="ClientResourceLayout.cs" />
     <Compile Include="Settings.cs" />
+    <Compile Include="MirGraphics\LegacyMir2WilReader.cs" />
     <Compile Include="Share\Functions\IniReader.cs" />
     <Compile Include="Compat\CMain.cs" />
     <Compile Include="Compat\GameLanguage.cs" />
