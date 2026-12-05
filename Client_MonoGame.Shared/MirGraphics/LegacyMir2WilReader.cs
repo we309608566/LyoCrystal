@@ -21,6 +21,7 @@ namespace MonoShare.MirGraphics
         private readonly Stream _wil;
         private readonly Stream _wix;
         private readonly bool _leaveOpen;
+        private readonly object _wilReadGate = new object();
         private readonly int[] _frameOffsets;
         private readonly byte[] _palette;
         private readonly int _frameInfoSize;
@@ -35,12 +36,50 @@ namespace MonoShare.MirGraphics
         public int HeaderSize => UsesLegacyHeader ? LegacyHeaderSize : CurrentHeaderSize;
         public ReadOnlyMemory<byte> PaletteBgra => _palette;
 
-        public LegacyMir2WilReader(string wilPath, bool leaveOpen = false)
-            : this(
-                File.Open(wilPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite),
-                File.Open(Path.ChangeExtension(wilPath, ".WIX"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite),
-                leaveOpen: false)
+        public LegacyMir2WilReader(string wilPath)
+            : this(OpenPair(wilPath))
         {
+        }
+
+        private LegacyMir2WilReader((Stream Wil, Stream Wix) streams)
+            : this(streams.Wil, streams.Wix, leaveOpen: false)
+        {
+        }
+
+        private static (Stream Wil, Stream Wix) OpenPair(string wilPath)
+        {
+            if (string.IsNullOrWhiteSpace(wilPath))
+                throw new ArgumentException("A WIL path is required.", nameof(wilPath));
+
+            Stream wil = File.Open(wilPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            try
+            {
+                string wixPath = ResolveIndexPath(wilPath);
+                Stream wix = File.Open(wixPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                return (wil, wix);
+            }
+            catch
+            {
+                wil.Dispose();
+                throw;
+            }
+        }
+
+        private static string ResolveIndexPath(string wilPath)
+        {
+            string upper = Path.ChangeExtension(wilPath, ".WIX");
+            if (File.Exists(upper))
+                return upper;
+
+            string lower = Path.ChangeExtension(wilPath, ".wix");
+            if (File.Exists(lower))
+                return lower;
+
+            string titleCase = Path.ChangeExtension(wilPath, ".Wix");
+            if (File.Exists(titleCase))
+                return titleCase;
+
+            throw new FileNotFoundException("The WIX index file matching the WIL file was not found.", upper);
         }
 
         public LegacyMir2WilReader(Stream wilStream, Stream wixStream, bool leaveOpen = true)
@@ -104,59 +143,62 @@ namespace MonoShare.MirGraphics
             if ((uint)frameIndex >= (uint)FrameCount)
                 throw new ArgumentOutOfRangeException(nameof(frameIndex));
 
-            long framePosition = _frameOffsets[frameIndex];
-            byte[] info = ReadAt(_wil, framePosition, _frameInfoSize);
-
-            int width = ReadInt16(info, 0);
-            int height = ReadInt16(info, 2);
-            short offsetX = ReadInt16(info, 4);
-            short offsetY = ReadInt16(info, 6);
-
-            if (width <= 0 || height <= 0 ||
-                width > MaximumFrameDimension || height > MaximumFrameDimension)
-                throw new InvalidDataException($"Invalid WIL frame dimensions at index {frameIndex}: {width}x{height}.");
-
-            int rowStride = dwordAlignedRows ? checked((width + 3) & ~3) : width;
-            int sourceLength = checked(rowStride * height);
-            long pixelOffset = checked(framePosition + _frameInfoSize);
-            if (pixelOffset > _wil.Length || _wil.Length - pixelOffset < sourceLength)
-                throw new InvalidDataException($"WIL pixel data is truncated at frame {frameIndex}.");
-
-            byte[] source = ReadAt(_wil, pixelOffset, sourceLength);
-            byte[] rgba = new byte[checked(width * height * 4)];
-
-            for (int y = 0; y < height; y++)
+            lock (_wilReadGate)
             {
-                int sourceY = reverseRows ? height - 1 - y : y;
-                int sourceRow = sourceY * rowStride;
-                int targetRow = y * width * 4;
+                long framePosition = _frameOffsets[frameIndex];
+                byte[] info = ReadAt(_wil, framePosition, _frameInfoSize);
 
-                for (int x = 0; x < width; x++)
+                int width = ReadInt16(info, 0);
+                int height = ReadInt16(info, 2);
+                short offsetX = ReadInt16(info, 4);
+                short offsetY = ReadInt16(info, 6);
+
+                if (width <= 0 || height <= 0 ||
+                    width > MaximumFrameDimension || height > MaximumFrameDimension)
+                    throw new InvalidDataException($"Invalid WIL frame dimensions at index {frameIndex}: {width}x{height}.");
+
+                int rowStride = dwordAlignedRows ? checked((width + 3) & ~3) : width;
+                int sourceLength = checked(rowStride * height);
+                long pixelOffset = checked(framePosition + _frameInfoSize);
+                if (pixelOffset > _wil.Length || _wil.Length - pixelOffset < sourceLength)
+                    throw new InvalidDataException($"WIL pixel data is truncated at frame {frameIndex}.");
+
+                byte[] source = ReadAt(_wil, pixelOffset, sourceLength);
+                byte[] rgba = new byte[checked(width * height * 4)];
+
+                for (int y = 0; y < height; y++)
                 {
-                    byte paletteIndex = source[sourceRow + x];
-                    int paletteOffset = paletteIndex * PaletteEntrySize;
-                    int target = targetRow + x * 4;
+                    int sourceY = reverseRows ? height - 1 - y : y;
+                    int sourceRow = sourceY * rowStride;
+                    int targetRow = y * width * 4;
 
-                    // Delphi's TRGBQuad is stored B,G,R,reserved. The original
-                    // DirectDraw surface marks palette index 0 transparent.
-                    if (paletteIndex == 0)
+                    for (int x = 0; x < width; x++)
                     {
-                        rgba[target] = 0;
-                        rgba[target + 1] = 0;
-                        rgba[target + 2] = 0;
-                        rgba[target + 3] = 0;
-                    }
-                    else
-                    {
-                        rgba[target] = _palette[paletteOffset + 2];
-                        rgba[target + 1] = _palette[paletteOffset + 1];
-                        rgba[target + 2] = _palette[paletteOffset];
-                        rgba[target + 3] = 255;
+                        byte paletteIndex = source[sourceRow + x];
+                        int paletteOffset = paletteIndex * PaletteEntrySize;
+                        int target = targetRow + x * 4;
+
+                        // Delphi's TRGBQuad is stored B,G,R,reserved. The original
+                        // DirectDraw surface marks palette index 0 transparent.
+                        if (paletteIndex == 0)
+                        {
+                            rgba[target] = 0;
+                            rgba[target + 1] = 0;
+                            rgba[target + 2] = 0;
+                            rgba[target + 3] = 0;
+                        }
+                        else
+                        {
+                            rgba[target] = _palette[paletteOffset + 2];
+                            rgba[target + 1] = _palette[paletteOffset + 1];
+                            rgba[target + 2] = _palette[paletteOffset];
+                            rgba[target + 3] = 255;
+                        }
                     }
                 }
-            }
 
-            return new LegacyMir2WilFrame(width, height, offsetX, offsetY, rgba);
+                return new LegacyMir2WilFrame(width, height, offsetX, offsetY, rgba);
+            }
         }
 
         private static void ValidateCount(int count, string field)
