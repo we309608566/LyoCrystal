@@ -34,7 +34,7 @@ namespace MonoShare.MirGraphics
         public ReadOnlyMemory<byte> PaletteBgra => _palette;
 
         public LegacyMir2WilReader(string wilPath)
-            : this(OpenPair(wilPath))
+            : this(OpenPair(wilPath), leaveOpen: false)
         {
         }
 
