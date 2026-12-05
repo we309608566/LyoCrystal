@@ -12,8 +12,6 @@ namespace MonoShare
     internal static class ClientResourceLayout
     {
         private static string _clientRoot = NormalizeRoot(AppContext.BaseDirectory);
-        private static string _localResourceRoot = string.Empty;
-        private static string _localBootstrapAssetRoot = string.Empty;
         private static readonly object BootstrapManifestGate = new object();
         private static readonly object BootstrapWarmupGate = new object();
         private static readonly object MissingPackageLogGate = new object();
@@ -55,8 +53,6 @@ namespace MonoShare
         };
 
         public static string ClientRoot => _clientRoot;
-        public static string LocalResourceRoot => _localResourceRoot;
-        public static string LocalBootstrapAssetRoot => _localBootstrapAssetRoot;
         public static string ContentRoot => CombineClientPath("Content");
         public static string AssetsRoot => CombineClientPath("Assets");
         public static string DataRoot => CombineClientPath("Data");
@@ -95,22 +91,6 @@ namespace MonoShare
         public static void Configure(string clientRoot)
         {
             _clientRoot = NormalizeRoot(clientRoot);
-        }
-
-        public static void ConfigureLocalResourceRoot(string localResourceRoot)
-        {
-            ConfigureLocalResourceRoots(localResourceRoot, string.Empty);
-        }
-
-        public static void ConfigureLocalResourceRoots(string localResourceRoot, string localBootstrapAssetRoot)
-        {
-            _localResourceRoot = string.IsNullOrWhiteSpace(localResourceRoot)
-                ? string.Empty
-                : NormalizeRoot(localResourceRoot);
-            _localBootstrapAssetRoot = string.IsNullOrWhiteSpace(localBootstrapAssetRoot)
-                ? string.Empty
-                : NormalizeRoot(localBootstrapAssetRoot);
-            ReloadBootstrapMetadata();
         }
 
         public static void ReloadBootstrapMetadata()
@@ -183,11 +163,6 @@ namespace MonoShare
         public static void EnsureCoreBootstrapAssetsAvailable()
         {
             EnsureWritableResourceDirectories();
-
-            // Keep writable runtime settings in the app-private root. Seed them once from the
-            // original client directory when the original client config is available.
-            TryCopyLocalResourceToRuntime("Mir2Config.ini", ConfigFilePath);
-            TryCopyLocalResourceToRuntime("Language.ini", LanguageFilePath);
 
             // Config and language must be ready before the rest of startup settings are read.
             TryHydrateFileFromPackage(ConfigFilePath, out _);
@@ -522,8 +497,6 @@ namespace MonoShare
         public static string ResolveLibraryDirectory(string relativeOrAbsoluteDirectory)
         {
             string primary = ResolvePath(relativeOrAbsoluteDirectory);
-            if (TryResolveLocalResourcePath(primary, out string localDirectory) && Directory.Exists(localDirectory))
-                return localDirectory;
             if (Directory.Exists(primary))
                 return primary;
 
@@ -537,8 +510,6 @@ namespace MonoShare
         public static string ResolveLibraryFilePath(string relativeOrAbsoluteFilePath)
         {
             string primary = ResolvePath(relativeOrAbsoluteFilePath);
-            if (TryResolveLocalResourcePath(primary, out string localFile) && File.Exists(localFile))
-                return localFile;
             if (File.Exists(primary))
                 return primary;
 
@@ -567,8 +538,6 @@ namespace MonoShare
             string[] candidates = GetFontCandidates(fileName).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             for (int i = 0; i < candidates.Length; i++)
             {
-                if (TryResolveLocalResourcePath(candidates[i], out string localCandidate) && File.Exists(localCandidate))
-                    return localCandidate;
                 if (File.Exists(candidates[i]))
                     return candidates[i];
             }
@@ -580,33 +549,9 @@ namespace MonoShare
             return cacheTarget;
         }
 
-        public static bool TryOpenLocalResourceStream(string relativeOrAbsolutePath, out Stream? stream)
-        {
-            stream = null;
-            if (string.IsNullOrWhiteSpace(relativeOrAbsolutePath))
-                return false;
-
-            try
-            {
-                string resolvedPath = ResolvePath(relativeOrAbsolutePath);
-                if (!TryResolveLocalResourcePath(resolvedPath, out string localPath) || !File.Exists(localPath))
-                    return false;
-
-                stream = File.OpenRead(localPath);
-                return true;
-            }
-            catch (Exception)
-            {
-                stream = null;
-                return false;
-            }
-        }
-
         public static Stream OpenReadStream(string relativeOrAbsolutePath, params string[] titleContainerCandidates)
         {
             string resolvedPath = ResolvePath(relativeOrAbsolutePath);
-            if (TryResolveLocalResourcePath(resolvedPath, out string localPath) && File.Exists(localPath))
-                return File.OpenRead(localPath);
             if (File.Exists(resolvedPath))
                 return File.OpenRead(resolvedPath);
 
@@ -660,12 +605,6 @@ namespace MonoShare
         public static bool TryHydrateFileFromPackage(string relativeOrAbsolutePath, out string availablePath)
         {
             string absolutePath = ResolvePath(relativeOrAbsolutePath);
-            if (TryResolveLocalResourcePath(absolutePath, out string localPath) && File.Exists(localPath))
-            {
-                availablePath = localPath;
-                return true;
-            }
-
             if (File.Exists(absolutePath))
             {
                 availablePath = absolutePath;
@@ -717,7 +656,7 @@ namespace MonoShare
         public static void ReportMissingPackageRequest(string relativeOrAbsolutePath)
         {
             string absolutePath = ResolvePath(relativeOrAbsolutePath);
-            if ((TryResolveLocalResourcePath(absolutePath, out string localPath) && File.Exists(localPath)) || File.Exists(absolutePath))
+            if (File.Exists(absolutePath))
                 return;
 
             BootstrapPackageManifestPack[] packs = FindOwningBootstrapPacks(absolutePath);
@@ -783,8 +722,6 @@ namespace MonoShare
         private static string ResolveFileWithCache(string relativeOrAbsoluteFilePath, string primaryRoot, string cacheRoot)
         {
             string primary = ResolvePrimaryFilePath(relativeOrAbsoluteFilePath, primaryRoot);
-            if (TryResolveLocalResourcePath(primary, out string localPath) && File.Exists(localPath))
-                return localPath;
             if (File.Exists(primary))
                 return primary;
 
@@ -839,85 +776,6 @@ namespace MonoShare
         private static string CombineClientPath(string relativePath)
         {
             return Path.GetFullPath(Path.Combine(ClientRoot, NormalizeRelativePath(relativePath)));
-        }
-
-        private static bool TryResolveLocalResourcePath(string clientAbsolutePath, out string localPath)
-        {
-            localPath = string.Empty;
-            if ((string.IsNullOrWhiteSpace(_localResourceRoot) && string.IsNullOrWhiteSpace(_localBootstrapAssetRoot))
-                || string.IsNullOrWhiteSpace(clientAbsolutePath))
-                return false;
-
-            try
-            {
-                string fullClientPath = Path.GetFullPath(clientAbsolutePath);
-                string clientRootPrefix = EnsureTrailingSeparator(Path.GetFullPath(ClientRoot));
-                if (!fullClientPath.StartsWith(clientRootPrefix, StringComparison.OrdinalIgnoreCase))
-                    return false;
-
-                string relativePath = fullClientPath.Substring(clientRootPrefix.Length)
-                    .Replace(Path.DirectorySeparatorChar, '/')
-                    .Replace('\\', '/')
-                    .TrimStart('/');
-                bool isBootstrapPath = relativePath.StartsWith("BootstrapAssets/", StringComparison.OrdinalIgnoreCase);
-                string bootstrapRelative = isBootstrapPath
-                    ? relativePath.Substring("BootstrapAssets/".Length)
-                    : relativePath;
-
-                var candidates = new List<(string Path, string Root)>();
-                if (isBootstrapPath)
-                {
-                    if (!string.IsNullOrWhiteSpace(_localBootstrapAssetRoot))
-                        candidates.Add((Path.Combine(_localBootstrapAssetRoot, bootstrapRelative.Replace('/', Path.DirectorySeparatorChar)), _localBootstrapAssetRoot));
-                    if (!string.IsNullOrWhiteSpace(_localResourceRoot))
-                        candidates.Add((Path.Combine(_localResourceRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)), _localResourceRoot));
-                }
-                else if (!string.IsNullOrWhiteSpace(_localResourceRoot))
-                {
-                    candidates.Add((Path.Combine(_localResourceRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)), _localResourceRoot));
-                }
-
-                foreach (var item in candidates)
-                {
-                    string root = Path.GetFullPath(item.Root);
-                    string rootPrefix = EnsureTrailingSeparator(root);
-                    string candidate = Path.GetFullPath(item.Path);
-                    if (!candidate.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    if (File.Exists(candidate) || Directory.Exists(candidate))
-                    {
-                        localPath = candidate;
-                        return true;
-                    }
-                }
-                return false;
-            }
-            catch (Exception)
-            {
-                localPath = string.Empty;
-                return false;
-            }
-        }
-
-        private static void TryCopyLocalResourceToRuntime(string relativePath, string runtimePath)
-        {
-            if (string.IsNullOrWhiteSpace(_localResourceRoot) || File.Exists(runtimePath))
-                return;
-
-            try
-            {
-                string clientPath = Path.Combine(ClientRoot, NormalizeRelativePath(relativePath));
-                if (!TryResolveLocalResourcePath(clientPath, out string sourcePath) || !File.Exists(sourcePath))
-                    return;
-
-                string directory = Path.GetDirectoryName(runtimePath);
-                if (!string.IsNullOrWhiteSpace(directory))
-                    Directory.CreateDirectory(directory);
-                File.Copy(sourcePath, runtimePath, overwrite: false);
-            }
-            catch (Exception)
-            {
-            }
         }
 
         private static string NormalizeRelativePath(string path)
@@ -1205,13 +1063,6 @@ namespace MonoShare
             var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             AppendManifestDirectoryFiles(PackageManifestDirectory, manifestPaths, seenPaths);
-            if (!string.IsNullOrWhiteSpace(_localBootstrapAssetRoot))
-            {
-                AppendManifestDirectoryFiles(
-                    Path.Combine(_localBootstrapAssetRoot, "bootstrap-package-manifests"),
-                    manifestPaths,
-                    seenPaths);
-            }
             AppendManifestDirectoryFiles(RuntimePackageManifestDirectory, manifestPaths, seenPaths);
 
             if (manifest?.Packs != null)
@@ -1378,12 +1229,6 @@ namespace MonoShare
             for (int i = 0; i < candidates.Length; i++)
             {
                 string localCandidate = Path.Combine(ClientRoot, candidates[i].Replace('/', Path.DirectorySeparatorChar));
-                if (TryResolveLocalResourcePath(localCandidate, out string originalResourcePath)
-                    && File.Exists(originalResourcePath))
-                {
-                    return TryCopyFileToFileAtomic(originalResourcePath, installPath, overwrite: true);
-                }
-
                 if (File.Exists(localCandidate))
                 {
                     return TryCopyFileToFileAtomic(localCandidate, installPath, overwrite: true);
@@ -1643,8 +1488,6 @@ namespace MonoShare
                 return File.OpenRead(RuntimeBootstrapAssetManifestPath);
 
             string localPath = Path.Combine(ClientRoot, "BootstrapAssets", "bootstrap-assets.txt");
-            if (TryResolveLocalResourcePath(localPath, out string originalPath) && File.Exists(originalPath))
-                return File.OpenRead(originalPath);
             if (File.Exists(localPath))
                 return File.OpenRead(localPath);
 
@@ -1664,8 +1507,6 @@ namespace MonoShare
                 return File.OpenRead(RuntimePackageManifestPath);
 
             string localPath = Path.Combine(ClientRoot, "BootstrapAssets", "bootstrap-packages.json");
-            if (TryResolveLocalResourcePath(localPath, out string originalPath) && File.Exists(originalPath))
-                return File.OpenRead(originalPath);
             if (File.Exists(localPath))
                 return File.OpenRead(localPath);
 
@@ -1690,8 +1531,6 @@ namespace MonoShare
                 return File.OpenRead(overridePath);
 
             string localPath = Path.Combine(ClientRoot, normalizedPath.Replace('/', Path.DirectorySeparatorChar));
-            if (TryResolveLocalResourcePath(localPath, out string originalPath) && File.Exists(originalPath))
-                return File.OpenRead(originalPath);
             if (File.Exists(localPath))
                 return File.OpenRead(localPath);
 
