@@ -6,6 +6,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../Client_MonoGame.Shared/Client_MonoGame.Shared.csproj" />
+    <!-- Compile the isolated BCL-only reader directly; do not build every mobile
+         target in the multi-target shared project just to run parser fixtures. -->
+    <Compile Include="../../Client_MonoGame.Shared/MirGraphics/LegacyMir2WilReader.cs"
+             Link="LegacyMir2WilReader.cs" />
   </ItemGroup>
 </Project>
