@@ -62,7 +62,8 @@ Therefore the integration must preserve the existing `.Lib` path and add a delib
 
 - Added `Client_MonoGame.Shared/MirGraphics/LegacyMir2WilReader.cs`.
   - Reads source-derived WIL/WIX headers, index positions, palette and indexed frames.
-  - Validates counts, offsets and dimensions.
+  - Probes the paired 56-byte WIL / 48-byte WIX and 60-byte WIL / 52-byte WIX layouts; validates counts, palette bounds, index-table length, frame offsets, dimensions and payload bounds before selecting a layout.
+  - Rejects pairs where both layouts remain structurally plausible instead of silently guessing. This is a deliberate robustness improvement over the Delphi source's `VerFlag == 0` test, because offset 56 is palette data in the legacy layout and can coincidentally be zero.
   - Supports packed or DWORD-aligned rows and explicit row reversal.
   - Produces RGBA buffers; it does not create GPU textures off the render thread.
 - Updated `Client_MonoGame.Shared/MirObjects/MapCode.cs`.
