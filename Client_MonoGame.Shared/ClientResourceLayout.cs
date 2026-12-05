@@ -1205,7 +1205,7 @@ namespace MonoShare
             var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             AppendManifestDirectoryFiles(PackageManifestDirectory, manifestPaths, seenPaths);
-            if (!string.IsNullOrWhiteSpace(_localResourceRoot))
+            if (!string.IsNullOrWhiteSpace(_localBootstrapAssetRoot))
             {
                 AppendManifestDirectoryFiles(
                     Path.Combine(_localBootstrapAssetRoot, "bootstrap-package-manifests"),
