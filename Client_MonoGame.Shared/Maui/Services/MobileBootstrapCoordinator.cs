@@ -42,11 +42,6 @@ public sealed class MobileBootstrapCoordinator
             Settings.ConfigureClientRoot(ClientRoot);
             ClientResourceLayout.ConfigureLocalResourceRoots(LocalResourceRoot, LocalBootstrapAssetRoot);
             Settings.Load();
-#if REAL_ANDROID
-            // Local test endpoint requested for this build.
-            Settings.IPAddress = "127.0.0.1";
-            Settings.Port = 8080;
-#endif
             ClientResourceLayout.EnsureWritableResourceDirectories();
             ClientResourceLayout.EnsureCoreBootstrapAssetsAvailable();
 
