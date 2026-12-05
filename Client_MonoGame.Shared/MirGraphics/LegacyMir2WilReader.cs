@@ -5,23 +5,20 @@ using System.IO;
 namespace MonoShare.MirGraphics
 {
     /// <summary>
-    /// Reader for the classic Delphi Mir2 WIL/WIX layout used by lzxsz/MIR2.
-    /// This is intentionally separate from MLibrary: MLibrary reads Crystal's
-    /// versioned .Lib container, not the original .Wil/.Wix pair.
+    /// Reader for the classic Delphi Mir2 WIL/WIX pair described by WIL.pas
+    /// and wmUtil.pas in lzxsz/MIR2. This is deliberately separate from
+    /// Crystal's versioned .Lib reader (MLibrary).
     /// </summary>
     public sealed class LegacyMir2WilReader : IDisposable
     {
         private const int LegacyHeaderSize = 56;
         private const int CurrentHeaderSize = 60;
-        private const int PaletteEntryCount = 256;
-        private const int PaletteEntrySize = 4;
-        private const int PaletteByteLength = PaletteEntryCount * PaletteEntrySize;
+        private const int PaletteBytes = 256 * 4; // Delphi TRGBQuad[256]
         private const int MaximumFrameDimension = 8192;
 
         private readonly Stream _wil;
-        private readonly Stream _wix;
         private readonly bool _leaveOpen;
-        private readonly object _wilReadGate = new object();
+        private readonly object _readGate = new object();
         private readonly int[] _frameOffsets;
         private readonly byte[] _palette;
         private readonly int _frameInfoSize;
@@ -41,12 +38,23 @@ namespace MonoShare.MirGraphics
         {
         }
 
-        private LegacyMir2WilReader((Stream Wil, Stream Wix) streams)
-            : this(streams.Wil, streams.Wix, leaveOpen: false)
+        private LegacyMir2WilReader((Stream Wil, int[] Offsets, byte[] Palette, int ImageCount,
+            int IndexCount, int ColorCount, int PaletteSize, bool Legacy) data, bool leaveOpen)
         {
+            _wil = data.Wil;
+            _leaveOpen = leaveOpen;
+            _frameOffsets = data.Offsets;
+            _palette = data.Palette;
+            ImageCount = data.ImageCount;
+            IndexCount = data.IndexCount;
+            ColorCount = data.ColorCount;
+            DeclaredPaletteSize = data.PaletteSize;
+            UsesLegacyHeader = data.Legacy;
+            _frameInfoSize = UsesLegacyHeader ? 8 : 12;
         }
 
-        private static (Stream Wil, Stream Wix) OpenPair(string wilPath)
+        private static (Stream Wil, int[] Offsets, byte[] Palette, int ImageCount,
+            int IndexCount, int ColorCount, int PaletteSize, bool Legacy) OpenPair(string wilPath)
         {
             if (string.IsNullOrWhiteSpace(wilPath))
                 throw new ArgumentException("A WIL path is required.", nameof(wilPath));
@@ -55,8 +63,10 @@ namespace MonoShare.MirGraphics
             try
             {
                 string wixPath = ResolveIndexPath(wilPath);
-                Stream wix = File.Open(wixPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                return (wil, wix);
+                using Stream wix = File.Open(wixPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                var data = ReadIndexAndPalette(wil, wix);
+                return (wil, data.Offsets, data.Palette, data.ImageCount, data.IndexCount,
+                    data.ColorCount, data.PaletteSize, data.Legacy);
             }
             catch
             {
@@ -67,128 +77,125 @@ namespace MonoShare.MirGraphics
 
         private static string ResolveIndexPath(string wilPath)
         {
-            string upper = Path.ChangeExtension(wilPath, ".WIX");
-            if (File.Exists(upper))
-                return upper;
+            foreach (string extension in new[] { ".WIX", ".wix", ".Wix" })
+            {
+                string candidate = Path.ChangeExtension(wilPath, extension);
+                if (File.Exists(candidate))
+                    return candidate;
+            }
 
-            string lower = Path.ChangeExtension(wilPath, ".wix");
-            if (File.Exists(lower))
-                return lower;
-
-            string titleCase = Path.ChangeExtension(wilPath, ".Wix");
-            if (File.Exists(titleCase))
-                return titleCase;
-
-            throw new FileNotFoundException("The WIX index file matching the WIL file was not found.", upper);
+            throw new FileNotFoundException("Matching WIX index was not found.", Path.ChangeExtension(wilPath, ".WIX"));
         }
 
         public LegacyMir2WilReader(Stream wilStream, Stream wixStream, bool leaveOpen = true)
         {
-            _wil = wilStream ?? throw new ArgumentNullException(nameof(wilStream));
-            _wix = wixStream ?? throw new ArgumentNullException(nameof(wixStream));
-            _leaveOpen = leaveOpen;
-
-            if (!_wil.CanRead || !_wil.CanSeek)
+            if (wilStream == null) throw new ArgumentNullException(nameof(wilStream));
+            if (wixStream == null) throw new ArgumentNullException(nameof(wixStream));
+            if (!wilStream.CanRead || !wilStream.CanSeek)
                 throw new ArgumentException("WIL stream must be readable and seekable.", nameof(wilStream));
-            if (!_wix.CanRead || !_wix.CanSeek)
+            if (!wixStream.CanRead || !wixStream.CanSeek)
                 throw new ArgumentException("WIX stream must be readable and seekable.", nameof(wixStream));
 
-            byte[] wilHeader = ReadAt(_wil, 0, CurrentHeaderSize);
-            ImageCount = ReadInt32(wilHeader, 44);
-            ColorCount = ReadInt32(wilHeader, 48);
-            DeclaredPaletteSize = ReadInt32(wilHeader, 52);
-
-            // The original TWMImages.Initialize reads the 60-byte record first,
-            // then treats VerFlag == 0 as the older 56-byte header.
-            UsesLegacyHeader = ReadInt32(wilHeader, 56) == 0;
+            var data = ReadIndexAndPalette(wilStream, wixStream);
+            _wil = wilStream;
+            _leaveOpen = leaveOpen;
+            _frameOffsets = data.Offsets;
+            _palette = data.Palette;
+            ImageCount = data.ImageCount;
+            IndexCount = data.IndexCount;
+            ColorCount = data.ColorCount;
+            DeclaredPaletteSize = data.PaletteSize;
+            UsesLegacyHeader = data.Legacy;
             _frameInfoSize = UsesLegacyHeader ? 8 : 12;
+        }
 
-            ValidateCount(ImageCount, "WIL image count");
+        private static (int[] Offsets, byte[] Palette, int ImageCount, int IndexCount,
+            int ColorCount, int PaletteSize, bool Legacy) ReadIndexAndPalette(Stream wil, Stream wix)
+        {
+            byte[] header = ReadAt(wil, 0, CurrentHeaderSize);
+            int imageCount = ReadInt32(header, 44);
+            int colorCount = ReadInt32(header, 48);
+            int paletteSize = ReadInt32(header, 52);
+            bool legacy = ReadInt32(header, 56) == 0;
+            int wilHeaderSize = legacy ? LegacyHeaderSize : CurrentHeaderSize;
 
-            _palette = ReadAt(_wil, HeaderSize, PaletteByteLength);
+            ValidateCount(imageCount, "WIL image count");
+            byte[] palette = ReadAt(wil, wilHeaderSize, PaletteBytes);
 
-            int wixHeaderSize = UsesLegacyHeader ? 48 : 52;
-            byte[] wixHeader = ReadAt(_wix, 0, wixHeaderSize);
-            IndexCount = ReadInt32(wixHeader, 44);
-            ValidateCount(IndexCount, "WIX index count");
+            int wixHeaderSize = legacy ? 48 : 52;
+            byte[] wixHeader = ReadAt(wix, 0, wixHeaderSize);
+            int indexCount = ReadInt32(wixHeader, 44);
+            ValidateCount(indexCount, "WIX index count");
 
-            long indexBytes = checked((long)IndexCount * sizeof(int));
-            if (_wix.Length - wixHeaderSize < indexBytes)
+            long indexLength = checked((long)indexCount * sizeof(int));
+            if (wix.Length - wixHeaderSize < indexLength)
                 throw new InvalidDataException("WIX index table is truncated.");
 
-            _frameOffsets = new int[IndexCount];
-            _wix.Position = wixHeaderSize;
-            byte[] indexBuffer = new byte[sizeof(int)];
-            for (int i = 0; i < IndexCount; i++)
+            int[] offsets = new int[indexCount];
+            wix.Position = wixHeaderSize;
+            byte[] value = new byte[4];
+            for (int i = 0; i < indexCount; i++)
             {
-                ReadExactly(_wix, indexBuffer, 0, indexBuffer.Length);
-                int position = ReadInt32(indexBuffer, 0);
-                if (position < 0 || position >= _wil.Length)
-                    throw new InvalidDataException($"WIX frame offset {i} is outside the WIL file.");
-                _frameOffsets[i] = position;
+                ReadExactly(wix, value, 0, 4);
+                int position = ReadInt32(value, 0);
+                // Zero is retained as a possible empty/sentinel entry. Validate
+                // non-zero entries when they are actually requested.
+                offsets[i] = position;
             }
+
+            return (offsets, palette, imageCount, indexCount, colorCount, paletteSize, legacy);
         }
 
         /// <summary>
-        /// Decodes one indexed frame into top-down RGBA8888 pixels.
-        /// The default row layout follows the cached DirectDraw path in WIL.pas:
-        /// DWORD-aligned 8-bit rows, copied in reverse row order.
+        /// Decodes the indexed 8-bit palette frame. WIL.pas reads raw indexed
+        /// pixels (not RLE); its DirectDraw path uses DWORD-aligned rows and
+        /// reverses row order while copying to the surface.
         /// </summary>
-        public LegacyMir2WilFrame ReadFrame(
-            int frameIndex,
-            bool dwordAlignedRows = true,
-            bool reverseRows = true)
+        public LegacyMir2WilFrame ReadFrame(int frameIndex, bool dwordAlignedRows = true, bool reverseRows = true)
         {
             ThrowIfDisposed();
             if ((uint)frameIndex >= (uint)FrameCount)
                 throw new ArgumentOutOfRangeException(nameof(frameIndex));
 
-            lock (_wilReadGate)
+            lock (_readGate)
             {
-                long framePosition = _frameOffsets[frameIndex];
-                byte[] info = ReadAt(_wil, framePosition, _frameInfoSize);
+                int position = _frameOffsets[frameIndex];
+                if (position <= 0 || position >= _wil.Length)
+                    throw new InvalidDataException($"WIX entry {frameIndex} has no valid WIL frame offset.");
 
+                byte[] info = ReadAt(_wil, position, _frameInfoSize);
                 int width = ReadInt16(info, 0);
                 int height = ReadInt16(info, 2);
                 short offsetX = ReadInt16(info, 4);
                 short offsetY = ReadInt16(info, 6);
 
-                if (width <= 0 || height <= 0 ||
-                    width > MaximumFrameDimension || height > MaximumFrameDimension)
-                    throw new InvalidDataException($"Invalid WIL frame dimensions at index {frameIndex}: {width}x{height}.");
+                if (width <= 0 || height <= 0 || width > MaximumFrameDimension || height > MaximumFrameDimension)
+                    throw new InvalidDataException($"Invalid WIL frame dimensions at {frameIndex}: {width}x{height}.");
 
-                int rowStride = dwordAlignedRows ? checked((width + 3) & ~3) : width;
-                int sourceLength = checked(rowStride * height);
-                long pixelOffset = checked(framePosition + _frameInfoSize);
-                if (pixelOffset > _wil.Length || _wil.Length - pixelOffset < sourceLength)
-                    throw new InvalidDataException($"WIL pixel data is truncated at frame {frameIndex}.");
-
-                byte[] source = ReadAt(_wil, pixelOffset, sourceLength);
+                int stride = dwordAlignedRows ? checked((width + 3) & ~3) : width;
+                int byteCount = checked(stride * height);
+                byte[] indexed = ReadAt(_wil, checked((long)position + _frameInfoSize), byteCount);
                 byte[] rgba = new byte[checked(width * height * 4)];
 
                 for (int y = 0; y < height; y++)
                 {
                     int sourceY = reverseRows ? height - 1 - y : y;
-                    int sourceRow = sourceY * rowStride;
+                    int sourceRow = sourceY * stride;
                     int targetRow = y * width * 4;
 
                     for (int x = 0; x < width; x++)
                     {
-                        byte paletteIndex = source[sourceRow + x];
-                        int paletteOffset = paletteIndex * PaletteEntrySize;
+                        int paletteIndex = indexed[sourceRow + x];
+                        int paletteOffset = paletteIndex * 4;
                         int target = targetRow + x * 4;
 
-                        // Delphi's TRGBQuad is stored B,G,R,reserved. The original
-                        // DirectDraw surface marks palette index 0 transparent.
                         if (paletteIndex == 0)
                         {
-                            rgba[target] = 0;
-                            rgba[target + 1] = 0;
-                            rgba[target + 2] = 0;
                             rgba[target + 3] = 0;
                         }
                         else
                         {
+                            // TRGBQuad memory order is B,G,R,reserved.
                             rgba[target] = _palette[paletteOffset + 2];
                             rgba[target + 1] = _palette[paletteOffset + 1];
                             rgba[target + 2] = _palette[paletteOffset];
@@ -201,23 +208,22 @@ namespace MonoShare.MirGraphics
             }
         }
 
-        private static void ValidateCount(int count, string field)
+        private static void ValidateCount(int count, string name)
         {
             if (count < 0 || count > 10_000_000)
-                throw new InvalidDataException($"Invalid {field}: {count}.");
+                throw new InvalidDataException($"Invalid {name}: {count}.");
         }
 
-        private static int ReadInt32(byte[] bytes, int offset) =>
-            BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(offset, sizeof(int)));
+        private static int ReadInt32(byte[] data, int offset) =>
+            BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(offset, 4));
 
-        private static short ReadInt16(byte[] bytes, int offset) =>
-            BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(offset, sizeof(short)));
+        private static short ReadInt16(byte[] data, int offset) =>
+            BinaryPrimitives.ReadInt16LittleEndian(data.AsSpan(offset, 2));
 
         private static byte[] ReadAt(Stream stream, long offset, int count)
         {
             if (offset < 0 || count < 0 || offset > stream.Length || stream.Length - offset < count)
                 throw new InvalidDataException("Unexpected end of WIL/WIX stream.");
-
             byte[] buffer = new byte[count];
             stream.Position = offset;
             ReadExactly(stream, buffer, 0, count);
@@ -230,29 +236,21 @@ namespace MonoShare.MirGraphics
             while (total < count)
             {
                 int read = stream.Read(buffer, offset + total, count - total);
-                if (read <= 0)
-                    throw new EndOfStreamException();
+                if (read <= 0) throw new EndOfStreamException();
                 total += read;
             }
         }
 
         private void ThrowIfDisposed()
         {
-            if (_disposed)
-                throw new ObjectDisposedException(nameof(LegacyMir2WilReader));
+            if (_disposed) throw new ObjectDisposedException(nameof(LegacyMir2WilReader));
         }
 
         public void Dispose()
         {
-            if (_disposed)
-                return;
-
+            if (_disposed) return;
             _disposed = true;
-            if (!_leaveOpen)
-            {
-                _wil.Dispose();
-                _wix.Dispose();
-            }
+            if (!_leaveOpen) _wil.Dispose();
         }
     }
 
