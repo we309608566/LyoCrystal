@@ -1,7 +1,11 @@
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
-using Android.Net;
+using AUri = global::Android.Net.Uri;
+using AEnvironment = global::Android.OS.Environment;
+using ABuild = global::Android.OS.Build;
+using ABuildVersionCodes = global::Android.OS.BuildVersionCodes;
+using ASettings = global::Android.Provider.Settings;
 using Android.OS;
 using Android.Views;
 using Microsoft.Xna.Framework;
@@ -44,19 +48,19 @@ public sealed class MainActivity : AndroidGameActivity
 
     private bool HasLocalResourceAccess()
     {
-        if (Build.VERSION.SdkInt < BuildVersionCodes.R || Android.OS.Environment.IsExternalStorageManager)
+        if (ABuild.VERSION.SdkInt < ABuildVersionCodes.R || AEnvironment.IsExternalStorageManager)
             return true;
 
         try
         {
             var intent = new Intent(
-                Android.Provider.Settings.ActionManageAppAllFilesAccessPermission,
-                Uri.Parse("package:" + PackageName));
+                ASettings.ActionManageAppAllFilesAccessPermission,
+                AUri.Parse("package:" + PackageName));
             StartActivity(intent);
         }
         catch
         {
-            StartActivity(new Intent(Android.Provider.Settings.ActionManageAllFilesAccessPermission));
+            StartActivity(new Intent(ASettings.ActionManageAllFilesAccessPermission));
         }
 
         return false;
