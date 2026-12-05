@@ -569,6 +569,28 @@ namespace MonoShare
             return cacheTarget;
         }
 
+        public static bool TryOpenLocalResourceStream(string relativeOrAbsolutePath, out Stream? stream)
+        {
+            stream = null;
+            if (string.IsNullOrWhiteSpace(relativeOrAbsolutePath))
+                return false;
+
+            try
+            {
+                string resolvedPath = ResolvePath(relativeOrAbsolutePath);
+                if (!TryResolveLocalResourcePath(resolvedPath, out string localPath) || !File.Exists(localPath))
+                    return false;
+
+                stream = File.OpenRead(localPath);
+                return true;
+            }
+            catch (Exception)
+            {
+                stream = null;
+                return false;
+            }
+        }
+
         public static Stream OpenReadStream(string relativeOrAbsolutePath, params string[] titleContainerCandidates)
         {
             string resolvedPath = ResolvePath(relativeOrAbsolutePath);
