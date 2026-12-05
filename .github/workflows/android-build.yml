@@ -36,6 +36,9 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The action's default "tools" package is retired and sdkmanager rejects it.
+          packages: platform-tools platforms;android-35 build-tools;35.0.0
 
       - name: Set up pinned .NET SDK
         uses: actions/setup-dotnet@v4
