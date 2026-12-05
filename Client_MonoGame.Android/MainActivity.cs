@@ -73,7 +73,7 @@ public sealed class MainActivity : AndroidGameActivity
     private bool HasClientResourceAccess()
     {
         if (Build.VERSION.SdkInt >= BuildVersionCodes.R)
-            return Android.OS.Environment.IsExternalStorageManager;
+            return global::Android.OS.Environment.IsExternalStorageManager;
 
         return CheckSelfPermission(Manifest.Permission.ReadExternalStorage) == Permission.Granted &&
                CheckSelfPermission(Manifest.Permission.WriteExternalStorage) == Permission.Granted;
@@ -90,7 +90,7 @@ public sealed class MainActivity : AndroidGameActivity
 
             _permissionRequestInProgress = true;
             var intent = new Intent(Settings.ActionManageAppAllFilesAccessPermission);
-            intent.SetData(Android.Net.Uri.Parse("package:" + PackageName));
+            intent.SetData(global::Android.Net.Uri.Parse("package:" + PackageName));
 
             try
             {
@@ -125,8 +125,8 @@ public sealed class MainActivity : AndroidGameActivity
             Gravity = GravityFlags.Center,
             TextSize = 18,
         };
-        prompt.SetTextColor(Android.Graphics.Color.White);
-        prompt.SetBackgroundColor(Android.Graphics.Color.Black);
+        prompt.SetTextColor(global::Android.Graphics.Color.White);
+        prompt.SetBackgroundColor(global::Android.Graphics.Color.Black);
         prompt.Click += (_, _) => RequestClientResourceAccess();
         SetContentView(prompt);
     }
