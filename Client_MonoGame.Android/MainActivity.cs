@@ -1,7 +1,7 @@
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
-using Android.Graphics;
+using AColor = global::Android.Graphics.Color;
 using AUri = global::Android.Net.Uri;
 using AEnvironment = global::Android.OS.Environment;
 using ABuild = global::Android.OS.Build;
@@ -87,8 +87,8 @@ public sealed class MainActivity : AndroidGameActivity
                         Gravity = GravityFlags.Center,
                         TextSize = 18,
                     };
-                    _startupStatus.SetTextColor(Android.Graphics.Color.White);
-                    _startupStatus.SetBackgroundColor(Android.Graphics.Color.Black);
+                    _startupStatus.SetTextColor(AColor.White);
+                    _startupStatus.SetBackgroundColor(AColor.Black);
                 }
                 _startupStatus.Text = message;
                 SetContentView(_startupStatus);
