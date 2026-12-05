@@ -62,7 +62,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y wine64 winetricks xvfb
-          WINE_SERVER="$(find /usr -type f \\( -name wineserver -o -name wineserver-stable \\) -print -quit)"
+          WINE_SERVER="$(command -v wineserver || true)"
+          if [ -z "$WINE_SERVER" ]; then
+            WINE_SERVER="$(find /usr/lib/wine -maxdepth 2 -name 'wineserver*' -print -quit 2>/dev/null || true)"
+          fi
           if [ -z "$WINE_SERVER" ]; then
             echo "wineserver executable not found"
             dpkg -L wine64 libwine 2>/dev/null | grep -i wineserver || true
