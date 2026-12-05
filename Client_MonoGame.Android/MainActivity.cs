@@ -87,8 +87,8 @@ public sealed class MainActivity : AndroidGameActivity
                         Gravity = GravityFlags.Center,
                         TextSize = 18,
                     };
-                    _startupStatus.SetTextColor(Color.White);
-                    _startupStatus.SetBackgroundColor(Color.Black);
+                    _startupStatus.SetTextColor(Android.Graphics.Color.White);
+                    _startupStatus.SetBackgroundColor(Android.Graphics.Color.Black);
                 }
                 _startupStatus.Text = message;
                 SetContentView(_startupStatus);
