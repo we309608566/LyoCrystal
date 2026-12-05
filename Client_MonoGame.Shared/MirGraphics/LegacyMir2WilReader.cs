@@ -112,41 +112,129 @@ namespace MonoShare.MirGraphics
             _frameInfoSize = UsesLegacyHeader ? 8 : 12;
         }
 
+        private sealed class HeaderCandidate
+        {
+            public bool Legacy { get; init; }
+            public int ImageCount { get; init; }
+            public int IndexCount { get; init; }
+            public int ColorCount { get; init; }
+            public int PaletteSize { get; init; }
+            public int[] Offsets { get; init; } = Array.Empty<int>();
+            public byte[] Palette { get; init; } = Array.Empty<byte>();
+        }
+
         private static (int[] Offsets, byte[] Palette, int ImageCount, int IndexCount,
             int ColorCount, int PaletteSize, bool Legacy) ReadIndexAndPalette(Stream wil, Stream wix)
         {
-            byte[] header = ReadAt(wil, 0, CurrentHeaderSize);
-            int imageCount = ReadInt32(header, 44);
-            int colorCount = ReadInt32(header, 48);
-            int paletteSize = ReadInt32(header, 52);
-            bool legacy = ReadInt32(header, 56) == 0;
+            // The Delphi implementation reads the 60-byte record, then treats
+            // VerFlag == 0 as the old 56-byte header and rewinds four bytes.
+            // In an old file, however, offset 56 is already palette data. Do
+            // not classify a file from that DWORD alone: validate both paired
+            // WIL/WIX layouts and accept only one structurally valid candidate.
+            if (wil.Length < LegacyHeaderSize + PaletteBytes)
+                throw new InvalidDataException("WIL file is too short for a header and palette.");
+            if (wix.Length < 48)
+                throw new InvalidDataException("WIX file is too short for an index header.");
+
+            var candidates = new System.Collections.Generic.List<HeaderCandidate>(2);
+            TryAddCandidate(wil, wix, legacy: true, candidates);
+            if (wil.Length >= CurrentHeaderSize + PaletteBytes && wix.Length >= 52)
+                TryAddCandidate(wil, wix, legacy: false, candidates);
+
+            if (candidates.Count == 0)
+                throw new InvalidDataException("WIL/WIX pair does not match either supported classic Mir2 header layout.");
+            if (candidates.Count > 1)
+                throw new InvalidDataException("WIL/WIX header layout is ambiguous; refusing to guess between legacy and current formats.");
+
+            HeaderCandidate selected = candidates[0];
+            return (selected.Offsets, selected.Palette, selected.ImageCount, selected.IndexCount,
+                selected.ColorCount, selected.PaletteSize, selected.Legacy);
+        }
+
+        private static void TryAddCandidate(Stream wil, Stream wix, bool legacy,
+            System.Collections.Generic.List<HeaderCandidate> candidates)
+        {
             int wilHeaderSize = legacy ? LegacyHeaderSize : CurrentHeaderSize;
-
-            ValidateCount(imageCount, "WIL image count");
-            byte[] palette = ReadAt(wil, wilHeaderSize, PaletteBytes);
-
             int wixHeaderSize = legacy ? 48 : 52;
-            byte[] wixHeader = ReadAt(wix, 0, wixHeaderSize);
-            int indexCount = ReadInt32(wixHeader, 44);
-            ValidateCount(indexCount, "WIX index count");
-
-            long indexLength = checked((long)indexCount * sizeof(int));
-            if (wix.Length - wixHeaderSize < indexLength)
-                throw new InvalidDataException("WIX index table is truncated.");
-
-            int[] offsets = new int[indexCount];
-            wix.Position = wixHeaderSize;
-            byte[] value = new byte[4];
-            for (int i = 0; i < indexCount; i++)
+            int frameInfoSize = legacy ? 8 : 12;
+            try
             {
-                ReadExactly(wix, value, 0, 4);
-                int position = ReadInt32(value, 0);
-                // Zero is retained as a possible empty/sentinel entry. Validate
-                // non-zero entries when they are actually requested.
-                offsets[i] = position;
-            }
+                byte[] header = ReadAt(wil, 0, wilHeaderSize);
+                int imageCount = ReadInt32(header, 44);
+                int colorCount = ReadInt32(header, 48);
+                int paletteSize = ReadInt32(header, 52);
+                ValidateCount(imageCount, "WIL image count");
+                if (colorCount < 0 || colorCount > 256)
+                    return;
+                if (paletteSize < 0 || paletteSize > 1024 * 1024)
+                    return;
 
-            return (offsets, palette, imageCount, indexCount, colorCount, paletteSize, legacy);
+                byte[] palette = ReadAt(wil, wilHeaderSize, PaletteBytes);
+                byte[] wixHeader = ReadAt(wix, 0, wixHeaderSize);
+                int indexCount = ReadInt32(wixHeader, 44);
+                ValidateCount(indexCount, "WIX index count");
+                if (indexCount < imageCount)
+                    return;
+
+                long tableBytes = checked((long)indexCount * sizeof(int));
+                if (wix.Length - wixHeaderSize < tableBytes)
+                    return;
+
+                int[] offsets = new int[indexCount];
+                wix.Position = wixHeaderSize;
+                byte[] value = new byte[4];
+                int validatedFrames = 0;
+                for (int i = 0; i < indexCount; i++)
+                {
+                    ReadExactly(wix, value, 0, 4);
+                    int position = ReadInt32(value, 0);
+                    offsets[i] = position;
+                    if (position == 0)
+                        continue;
+                    if (position < wilHeaderSize + PaletteBytes ||
+                        position > wil.Length - frameInfoSize)
+                        return;
+
+                    byte[] info = ReadAt(wil, position, frameInfoSize);
+                    int width = ReadInt16(info, 0);
+                    int height = ReadInt16(info, 2);
+                    if (width <= 0 || height <= 0 ||
+                        width > MaximumFrameDimension || height > MaximumFrameDimension ||
+                        (long)width * height > 16_777_216)
+                        return;
+
+                    long packedEnd = (long)position + frameInfoSize + (long)width * height;
+                    int alignedStride = checked((width + 3) & ~3);
+                    long alignedEnd = (long)position + frameInfoSize + (long)alignedStride * height;
+                    if (packedEnd > wil.Length && alignedEnd > wil.Length)
+                        return;
+                    validatedFrames++;
+                }
+
+                // A non-empty image library should have at least one real frame
+                // position. Empty/sentinel entries are allowed alongside frames.
+                if (imageCount > 0 && validatedFrames == 0)
+                    return;
+
+                candidates.Add(new HeaderCandidate
+                {
+                    Legacy = legacy,
+                    ImageCount = imageCount,
+                    IndexCount = indexCount,
+                    ColorCount = colorCount,
+                    PaletteSize = paletteSize,
+                    Offsets = offsets,
+                    Palette = palette
+                });
+            }
+            catch (Exception ex) when (ex is InvalidDataException ||
+                                       ex is EndOfStreamException ||
+                                       ex is OverflowException ||
+                                       ex is ArgumentOutOfRangeException)
+            {
+                // An invalid candidate is expected while probing the alternate
+                // header layout; the caller reports a pair-level diagnostic.
+            }
         }
 
         /// <summary>
