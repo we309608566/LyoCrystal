@@ -63,6 +63,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y wine64 winetricks xvfb
+          # Ubuntu's wine64 package keeps wineserver under /usr/lib/wine,
+          # which is not on PATH on hosted runners; winetricks requires it.
+          if [ -x /usr/lib/wine/wineserver ]; then
+            echo "/usr/lib/wine" >> "$GITHUB_PATH"
+            export PATH="/usr/lib/wine:$PATH"
+          fi
+          command -v wine
+          command -v wineserver
+          wine --version
           echo "WINEARCH=win64" >> "$GITHUB_ENV"
           echo "WINEPREFIX=$HOME/.wine-mgfxc" >> "$GITHUB_ENV"
           echo "MGFXC_WINE_PATH=$HOME/.wine-mgfxc" >> "$GITHUB_ENV"
