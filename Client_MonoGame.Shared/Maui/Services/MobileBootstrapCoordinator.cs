@@ -13,10 +13,12 @@ public sealed class MobileBootstrapCoordinator
     private Task? _pumpTask;
     private bool _initialized;
 
-#if REAL_ANDROID
-    public string ClientRoot => "/storage/emulated/0/mir2";
-#else
     public string ClientRoot => FileSystem.AppDataDirectory;
+
+#if REAL_ANDROID
+    public string LocalResourceRoot => "/storage/emulated/0/mir2";
+#else
+    public string LocalResourceRoot => string.Empty;
 #endif
     public string RuntimeRoot => ClientResourceLayout.RuntimeRoot;
     public string DiagnosticsPath => ClientResourceLayout.PackageDiagnosticsReportPath;
@@ -35,12 +37,8 @@ public sealed class MobileBootstrapCoordinator
 
             PackageResourceRegistry.Configure(OpenPackageStream);
 
-#if REAL_ANDROID
-            const string clientRoot = "/storage/emulated/0/mir2";
-#else
-            string clientRoot = FileSystem.AppDataDirectory;
-#endif
-            Settings.ConfigureClientRoot(clientRoot);
+            Settings.ConfigureClientRoot(ClientRoot);
+            ClientResourceLayout.ConfigureLocalResourceRoot(LocalResourceRoot);
             Settings.Load();
 #if REAL_ANDROID
             // Local test endpoint requested for this build.
