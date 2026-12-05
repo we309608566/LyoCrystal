@@ -19,6 +19,14 @@ namespace MonoShare.MirObjects
         public byte DoorIndex;
         public byte DoorOffset;
 
+        // Classic Mir2 MAP stores walkability in bit 15 of BackImage/FrontImage.
+        // Keep the visual image values and collision flags separately.
+        public bool BackBlocked;
+        public bool FrontBlocked;
+        public bool HasDoor;
+        public bool DoorOpen;
+        public bool IsWalkable => !BackBlocked && !FrontBlocked && (!HasDoor || DoorOpen);
+
         public byte FrontAnimationFrame;
         public byte FrontAnimationTick;
 
@@ -251,19 +259,30 @@ namespace MonoShare.MirObjects
                         MapCells[x, y] = new CellInfo();
                         MapCells[x, y].BackIndex = 0;
                         MapCells[x, y].MiddleIndex = 1;
-                        MapCells[x, y].BackImage = (short)BitConverter.ToInt16(Bytes, offset);
+                        short rawBackImage = BitConverter.ToInt16(Bytes, offset);
                         offset += 2;
-                        MapCells[x, y].MiddleImage = (short)BitConverter.ToInt16(Bytes, offset);
+                        short rawMiddleImage = BitConverter.ToInt16(Bytes, offset);
                         offset += 2;
-                        MapCells[x, y].FrontImage = (short)BitConverter.ToInt16(Bytes, offset);
+                        short rawFrontImage = BitConverter.ToInt16(Bytes, offset);
                         offset += 2;
-                        MapCells[x, y].DoorIndex = (byte)(Bytes[offset++] & 0x7F);
-                        MapCells[x, y].DoorOffset = Bytes[offset++];
+                        byte rawDoorIndex = Bytes[offset++];
+                        byte rawDoorOffset = Bytes[offset++];
+
+                        MapCells[x, y].BackBlocked = (rawBackImage & 0x8000) != 0;
+                        MapCells[x, y].FrontBlocked = (rawFrontImage & 0x8000) != 0;
+                        MapCells[x, y].HasDoor = (rawDoorIndex & 0x80) != 0;
+                        MapCells[x, y].DoorOpen = (rawDoorOffset & 0x80) != 0;
+
+                        MapCells[x, y].BackImage = rawBackImage;
+                        MapCells[x, y].MiddleImage = rawMiddleImage;
+                        MapCells[x, y].FrontImage = rawFrontImage;
+                        MapCells[x, y].DoorIndex = (byte)(rawDoorIndex & 0x7F);
+                        MapCells[x, y].DoorOffset = rawDoorOffset;
                         MapCells[x, y].FrontAnimationFrame = Bytes[offset++];
                         MapCells[x, y].FrontAnimationTick = Bytes[offset++];
-                        MapCells[x, y].FrontIndex = (short)(Bytes[offset++]+ 2);
+                        MapCells[x, y].FrontIndex = (short)(Bytes[offset++] + 2);
                         MapCells[x, y].Light = Bytes[offset++];
-                        if ((MapCells[x, y].BackImage & 0x8000) != 0)
+                        if (MapCells[x, y].BackBlocked)
                             MapCells[x, y].BackImage = (MapCells[x, y].BackImage & 0x7FFF) | 0x20000000;
 
                         if (MapCells[x, y].Light >= 100 && MapCells[x, y].Light <= 119)

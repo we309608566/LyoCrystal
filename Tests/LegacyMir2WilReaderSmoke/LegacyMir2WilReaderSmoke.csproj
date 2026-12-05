@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Compile the isolated BCL-only reader directly; do not build every mobile
+         target in the multi-target shared project just to run parser fixtures. -->
+    <Compile Include="../../Client_MonoGame.Shared/MirGraphics/LegacyMir2WilReader.cs"
+             Link="LegacyMir2WilReader.cs" />
+  </ItemGroup>
+</Project>
