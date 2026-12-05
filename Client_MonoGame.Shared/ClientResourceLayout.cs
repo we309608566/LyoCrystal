@@ -821,15 +821,34 @@ namespace MonoShare
                 if (!fullClientPath.StartsWith(clientRootPrefix, StringComparison.OrdinalIgnoreCase))
                     return false;
 
-                string relativePath = fullClientPath.Substring(clientRootPrefix.Length);
+                string relativePath = fullClientPath.Substring(clientRootPrefix.Length)
+                    .Replace(Path.DirectorySeparatorChar, '/')
+                    .Replace('\\', '/')
+                    .TrimStart('/');
                 string localRoot = Path.GetFullPath(_localResourceRoot);
                 string localRootPrefix = EnsureTrailingSeparator(localRoot);
-                string candidate = Path.GetFullPath(Path.Combine(localRoot, relativePath));
-                if (!candidate.StartsWith(localRootPrefix, StringComparison.OrdinalIgnoreCase))
-                    return false;
+                string[] candidates = relativePath.StartsWith("BootstrapAssets/", StringComparison.OrdinalIgnoreCase)
+                    ? new[] { Path.Combine(localRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)) }
+                    : new[]
+                    {
+                        Path.Combine(localRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)),
+                        Path.Combine(localRoot, "BootstrapAssets", relativePath.Replace('/', Path.DirectorySeparatorChar)),
+                    };
 
-                localPath = candidate;
-                return File.Exists(candidate) || Directory.Exists(candidate);
+                // Original client files take precedence; BootstrapAssets supplies the
+                // open-source mobile bootstrap shell when the original path is absent.
+                for (int i = 0; i < candidates.Length; i++)
+                {
+                    string candidate = Path.GetFullPath(candidates[i]);
+                    if (!candidate.StartsWith(localRootPrefix, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (File.Exists(candidate) || Directory.Exists(candidate))
+                    {
+                        localPath = candidate;
+                        return true;
+                    }
+                }
+                return false;
             }
             catch (Exception)
             {
@@ -845,9 +864,8 @@ namespace MonoShare
 
             try
             {
-                string sourcePath = Path.GetFullPath(Path.Combine(_localResourceRoot, NormalizeRelativePath(relativePath)));
-                string localRootPrefix = EnsureTrailingSeparator(Path.GetFullPath(_localResourceRoot));
-                if (!sourcePath.StartsWith(localRootPrefix, StringComparison.OrdinalIgnoreCase) || !File.Exists(sourcePath))
+                string clientPath = Path.Combine(ClientRoot, NormalizeRelativePath(relativePath));
+                if (!TryResolveLocalResourcePath(clientPath, out string sourcePath) || !File.Exists(sourcePath))
                     return;
 
                 string directory = Path.GetDirectoryName(runtimePath);
@@ -1311,6 +1329,12 @@ namespace MonoShare
             for (int i = 0; i < candidates.Length; i++)
             {
                 string localCandidate = Path.Combine(ClientRoot, candidates[i].Replace('/', Path.DirectorySeparatorChar));
+                if (TryResolveLocalResourcePath(localCandidate, out string originalResourcePath)
+                    && File.Exists(originalResourcePath))
+                {
+                    return TryCopyFileToFileAtomic(originalResourcePath, installPath, overwrite: true);
+                }
+
                 if (File.Exists(localCandidate))
                 {
                     return TryCopyFileToFileAtomic(localCandidate, installPath, overwrite: true);
@@ -1570,6 +1594,8 @@ namespace MonoShare
                 return File.OpenRead(RuntimeBootstrapAssetManifestPath);
 
             string localPath = Path.Combine(ClientRoot, "BootstrapAssets", "bootstrap-assets.txt");
+            if (TryResolveLocalResourcePath(localPath, out string originalPath) && File.Exists(originalPath))
+                return File.OpenRead(originalPath);
             if (File.Exists(localPath))
                 return File.OpenRead(localPath);
 
@@ -1589,6 +1615,8 @@ namespace MonoShare
                 return File.OpenRead(RuntimePackageManifestPath);
 
             string localPath = Path.Combine(ClientRoot, "BootstrapAssets", "bootstrap-packages.json");
+            if (TryResolveLocalResourcePath(localPath, out string originalPath) && File.Exists(originalPath))
+                return File.OpenRead(originalPath);
             if (File.Exists(localPath))
                 return File.OpenRead(localPath);
 
@@ -1613,6 +1641,8 @@ namespace MonoShare
                 return File.OpenRead(overridePath);
 
             string localPath = Path.Combine(ClientRoot, normalizedPath.Replace('/', Path.DirectorySeparatorChar));
+            if (TryResolveLocalResourcePath(localPath, out string originalPath) && File.Exists(originalPath))
+                return File.OpenRead(originalPath);
             if (File.Exists(localPath))
                 return File.OpenRead(localPath);
 
