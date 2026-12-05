@@ -1,0 +1,74 @@
+name: Android APK Build
+
+on:
+  push:
+    branches:
+      - integration/**
+      - phase1/**
+  pull_request:
+    branches:
+      - main
+      - phase1/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-arm64:
+    name: Build Android ARM64 APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up pinned .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.100-preview.2.26159.112
+          include-prerelease: true
+          cache: true
+          cache-dependency-path: |
+            **/*.csproj
+            global.json
+
+      - name: Install MAUI Android workload
+        run: dotnet workload install maui-android
+
+      - name: Restore and publish ARM64 APK
+        run: >
+          dotnet publish Client_MonoGame.Android/Client_MonoGame.Android.csproj
+          --configuration Release
+          --framework net11.0-android
+          --runtime android-arm64
+          --property:AndroidPackageFormat=apk
+          --property:EmbedAssembliesIntoApk=true
+
+      - name: Verify APK output
+        shell: bash
+        run: |
+          find Client_MonoGame.Android/bin/Release/net11.0-android -type f -name '*.apk' -print
+          test -n "$(find Client_MonoGame.Android/bin/Release/net11.0-android -type f -name '*.apk' -print -quit)"
+
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: LyoCrystal-Android-arm64-APK
+          path: Client_MonoGame.Android/bin/Release/net11.0-android/**/*.apk
+          if-no-files-found: error
+          retention-days: 14
