@@ -13,6 +13,7 @@ namespace MonoShare
     {
         private static string _clientRoot = NormalizeRoot(AppContext.BaseDirectory);
         private static string _localResourceRoot = string.Empty;
+        private static string _localBootstrapAssetRoot = string.Empty;
         private static readonly object BootstrapManifestGate = new object();
         private static readonly object BootstrapWarmupGate = new object();
         private static readonly object MissingPackageLogGate = new object();
@@ -55,6 +56,7 @@ namespace MonoShare
 
         public static string ClientRoot => _clientRoot;
         public static string LocalResourceRoot => _localResourceRoot;
+        public static string LocalBootstrapAssetRoot => _localBootstrapAssetRoot;
         public static string ContentRoot => CombineClientPath("Content");
         public static string AssetsRoot => CombineClientPath("Assets");
         public static string DataRoot => CombineClientPath("Data");
@@ -97,9 +99,18 @@ namespace MonoShare
 
         public static void ConfigureLocalResourceRoot(string localResourceRoot)
         {
+            ConfigureLocalResourceRoots(localResourceRoot, string.Empty);
+        }
+
+        public static void ConfigureLocalResourceRoots(string localResourceRoot, string localBootstrapAssetRoot)
+        {
             _localResourceRoot = string.IsNullOrWhiteSpace(localResourceRoot)
                 ? string.Empty
                 : NormalizeRoot(localResourceRoot);
+            _localBootstrapAssetRoot = string.IsNullOrWhiteSpace(localBootstrapAssetRoot)
+                ? string.Empty
+                : NormalizeRoot(localBootstrapAssetRoot);
+            ReloadBootstrapMetadata();
         }
 
         public static void ReloadBootstrapMetadata()
@@ -833,7 +844,8 @@ namespace MonoShare
         private static bool TryResolveLocalResourcePath(string clientAbsolutePath, out string localPath)
         {
             localPath = string.Empty;
-            if (string.IsNullOrWhiteSpace(_localResourceRoot) || string.IsNullOrWhiteSpace(clientAbsolutePath))
+            if ((string.IsNullOrWhiteSpace(_localResourceRoot) && string.IsNullOrWhiteSpace(_localBootstrapAssetRoot))
+                || string.IsNullOrWhiteSpace(clientAbsolutePath))
                 return false;
 
             try
@@ -847,22 +859,35 @@ namespace MonoShare
                     .Replace(Path.DirectorySeparatorChar, '/')
                     .Replace('\\', '/')
                     .TrimStart('/');
-                string localRoot = Path.GetFullPath(_localResourceRoot);
-                string localRootPrefix = EnsureTrailingSeparator(localRoot);
-                string[] candidates = relativePath.StartsWith("BootstrapAssets/", StringComparison.OrdinalIgnoreCase)
-                    ? new[] { Path.Combine(localRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)) }
-                    : new[]
-                    {
-                        Path.Combine(localRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)),
-                        Path.Combine(localRoot, "BootstrapAssets", relativePath.Replace('/', Path.DirectorySeparatorChar)),
-                    };
+                bool isBootstrapPath = relativePath.StartsWith("BootstrapAssets/", StringComparison.OrdinalIgnoreCase);
+                string bootstrapRelative = isBootstrapPath
+                    ? relativePath.Substring("BootstrapAssets/".Length)
+                    : relativePath;
 
-                // Original client files take precedence; BootstrapAssets supplies the
-                // open-source mobile bootstrap shell when the original path is absent.
-                for (int i = 0; i < candidates.Length; i++)
+                var candidates = new List<string>();
+                if (isBootstrapPath)
                 {
-                    string candidate = Path.GetFullPath(candidates[i]);
-                    if (!candidate.StartsWith(localRootPrefix, StringComparison.OrdinalIgnoreCase))
+                    if (!string.IsNullOrWhiteSpace(_localBootstrapAssetRoot))
+                        candidates.Add(Path.Combine(_localBootstrapAssetRoot, bootstrapRelative.Replace('/', Path.DirectorySeparatorChar)));
+                    if (!string.IsNullOrWhiteSpace(_localResourceRoot))
+                        candidates.Add(Path.Combine(_localResourceRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)));
+                }
+                else
+                {
+                    if (!string.IsNullOrWhiteSpace(_localResourceRoot))
+                        candidates.Add(Path.Combine(_localResourceRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)));
+                }
+
+                foreach (string candidatePath in candidates)
+                {
+                    string candidate = Path.GetFullPath(candidatePath);
+                    string root = isBootstrapPath && candidate.StartsWith(
+                        EnsureTrailingSeparator(Path.GetFullPath(_localBootstrapAssetRoot)),
+                        StringComparison.OrdinalIgnoreCase)
+                        ? Path.GetFullPath(_localBootstrapAssetRoot)
+                        : Path.GetFullPath(_localResourceRoot);
+                    string rootPrefix = EnsureTrailingSeparator(root);
+                    if (!candidate.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
                         continue;
                     if (File.Exists(candidate) || Directory.Exists(candidate))
                     {
@@ -1188,7 +1213,7 @@ namespace MonoShare
             if (!string.IsNullOrWhiteSpace(_localResourceRoot))
             {
                 AppendManifestDirectoryFiles(
-                    Path.Combine(_localResourceRoot, "BootstrapAssets", "bootstrap-package-manifests"),
+                    Path.Combine(_localBootstrapAssetRoot, "bootstrap-package-manifests"),
                     manifestPaths,
                     seenPaths);
             }
