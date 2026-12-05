@@ -63,11 +63,54 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y wine64 winetricks xvfb
-          # Ubuntu's wine64 package keeps wineserver under /usr/lib/wine,
-          # which is not on PATH on hosted runners; winetricks requires it.
-          if [ -x /usr/lib/wine/wineserver ]; then
-            echo "/usr/lib/wine" >> "$GITHUB_PATH"
-            export PATH="/usr/lib/wine:$PATH"
+          # Ubuntu runner images may ship wineserver outside PATH or under a
+          # versioned name. Locate the real binary instead of assuming its path.
+          WINE_SERVER="$(find /usr/lib /usr/bin -type f -o -type l 2>/dev/null | grep -E '/wineserver(-stable)?          wine --version
+          echo "WINEARCH=win64" >> "$GITHUB_ENV"
+          echo "WINEPREFIX=$HOME/.wine-mgfxc" >> "$GITHUB_ENV"
+          echo "MGFXC_WINE_PATH=$HOME/.wine-mgfxc" >> "$GITHUB_ENV"
+          echo "WINEDEBUG=-all" >> "$GITHUB_ENV"
+          export WINEARCH=win64
+          export WINEPREFIX="$HOME/.wine-mgfxc"
+          export WINEDEBUG=-all
+          xvfb-run -a wineboot --init
+          xvfb-run -a winetricks -q d3dcompiler_47 dotnet6
+
+      - name: Restore and publish ARM64 APK
+        run: >
+          dotnet publish Client_MonoGame.Android/Client_MonoGame.Android.csproj
+          --configuration Release
+          --framework net11.0-android
+          --property:TargetFrameworks=net11.0-android
+          --runtime android-arm64
+          --property:AndroidPackageFormat=apk
+          --property:EmbedAssembliesIntoApk=true
+
+      - name: Verify APK output
+        shell: bash
+        run: |
+          find Client_MonoGame.Android/bin/Release/net11.0-android -type f -name '*.apk' -print
+          test -n "$(find Client_MonoGame.Android/bin/Release/net11.0-android -type f -name '*.apk' -print -quit)"
+
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: LyoCrystal-Android-arm64-APK
+          path: Client_MonoGame.Android/bin/Release/net11.0-android/**/*.apk
+          if-no-files-found: error
+          retention-days: 14
+ | head -n 1 || true)"
+          if [ -z "$WINE_SERVER" ]; then
+            echo "wineserver executable was not installed; package contents follow:"
+            dpkg -L wine64 libwine 2>/dev/null | grep -i wineserver || true
+            exit 1
+          fi
+          WINE_SERVER_DIR="$(dirname "$WINE_SERVER")"
+          echo "$WINE_SERVER_DIR" >> "$GITHUB_PATH"
+          export PATH="$WINE_SERVER_DIR:$PATH"
+          if ! command -v wineserver >/dev/null 2>&1; then
+            sudo ln -sf "$WINE_SERVER" /usr/local/bin/wineserver
+            export PATH="/usr/local/bin:$PATH"
           fi
           command -v wine
           command -v wineserver
