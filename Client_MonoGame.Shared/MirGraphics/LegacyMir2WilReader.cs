@@ -17,6 +17,7 @@ namespace MonoShare.MirGraphics
         private const int MaximumFrameDimension = 8192;
 
         private readonly Stream _wil;
+        private readonly Stream? _wix;
         private readonly bool _leaveOpen;
         private readonly object _readGate = new object();
         private readonly int[] _frameOffsets;
@@ -42,6 +43,7 @@ namespace MonoShare.MirGraphics
             int IndexCount, int ColorCount, int PaletteSize, bool Legacy) data, bool leaveOpen)
         {
             _wil = data.Wil;
+            _wix = null; // The path-based constructor closes its WIX stream after indexing.
             _leaveOpen = leaveOpen;
             _frameOffsets = data.Offsets;
             _palette = data.Palette;
@@ -98,6 +100,7 @@ namespace MonoShare.MirGraphics
 
             var data = ReadIndexAndPalette(wilStream, wixStream);
             _wil = wilStream;
+            _wix = wixStream;
             _leaveOpen = leaveOpen;
             _frameOffsets = data.Offsets;
             _palette = data.Palette;
@@ -169,8 +172,9 @@ namespace MonoShare.MirGraphics
                 short offsetX = ReadInt16(info, 4);
                 short offsetY = ReadInt16(info, 6);
 
-                if (width <= 0 || height <= 0 || width > MaximumFrameDimension || height > MaximumFrameDimension)
-                    throw new InvalidDataException($"Invalid WIL frame dimensions at {frameIndex}: {width}x{height}.");
+                if (width <= 0 || height <= 0 || width > MaximumFrameDimension || height > MaximumFrameDimension ||
+                    (long)width * height > 16_777_216)
+                    throw new InvalidDataException($"Invalid or oversized WIL frame dimensions at {frameIndex}: {width}x{height}.");
 
                 int stride = dwordAlignedRows ? checked((width + 3) & ~3) : width;
                 int byteCount = checked(stride * height);
@@ -250,7 +254,11 @@ namespace MonoShare.MirGraphics
         {
             if (_disposed) return;
             _disposed = true;
-            if (!_leaveOpen) _wil.Dispose();
+            if (!_leaveOpen)
+            {
+                _wil.Dispose();
+                _wix?.Dispose();
+            }
         }
     }
 
