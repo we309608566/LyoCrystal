@@ -40,12 +40,17 @@ jobs:
       - name: Set up pinned .NET SDK
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 11.0.100-preview.2.26159.112
+          dotnet-version: |
+            8.0.x
+            11.0.100-preview.2.26159.112
           include-prerelease: true
           cache: true
           cache-dependency-path: |
             **/*.csproj
             global.json
+
+      - name: Run classic WIL/WIX parser smoke fixtures
+        run: dotnet run --project Tests/LegacyMir2WilReaderSmoke/LegacyMir2WilReaderSmoke.csproj --configuration Release --framework net8.0
 
       - name: Install MAUI Android workload
         run: dotnet workload install maui-android
